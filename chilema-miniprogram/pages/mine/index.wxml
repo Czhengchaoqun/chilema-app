@@ -1,0 +1,51 @@
+<block wx:if="{{user}}">
+  <view class="head">
+    <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+      <view class="avatar big-avatar">
+        <image wx:if="{{user.avatarUrl}}" class="avatar-img" src="{{user.avatarUrl}}" mode="aspectFill" />
+        <text wx:else>{{user.initial}}</text>
+      </view>
+    </button>
+    <view class="head-main">
+      <input class="name-input" type="nickname" maxlength="20" placeholder="点这里填写昵称" placeholder-class="name-placeholder" value="{{nickname}}" bindinput="onNicknameInput" bindblur="saveNickname" bindconfirm="saveNickname" />
+      <view class="head-hint">点头像或昵称可以修改，朋友点菜时会看到</view>
+    </view>
+  </view>
+
+  <view class="card stats">
+    <view class="stat" bindtap="goRecipes">
+      <view class="stat-num">{{stats.recipes}}</view>
+      <view class="tiny">我的菜谱</view>
+    </view>
+    <view class="stat" bindtap="goRecipes">
+      <view class="stat-num">{{stats.publicRecipes}}</view>
+      <view class="tiny">已公开</view>
+    </view>
+    <view class="stat" bindtap="goFavorites">
+      <view class="stat-num">{{stats.favorites}}</view>
+      <view class="tiny">收藏</view>
+    </view>
+    <view class="stat" bindtap="goMeals">
+      <view class="stat-num">{{stats.meals}}</view>
+      <view class="tiny">饭局</view>
+    </view>
+  </view>
+
+  <view class="card menu">
+    <view class="menu-item" bindtap="goFavorites">
+      <text>我的收藏</text><text class="arrow">›</text>
+    </view>
+    <view class="menu-item" bindtap="goWrite">
+      <text>写一道新菜谱</text><text class="arrow">›</text>
+    </view>
+    <view class="menu-item" bindtap="goCreateMeal">
+      <text>邀请好友点菜</text><text class="arrow">›</text>
+    </view>
+    <button class="menu-item" open-type="share">
+      <text>把小程序推荐给朋友</text><text class="arrow">›</text>
+    </button>
+    <button class="menu-item" open-type="feedback">
+      <text>意见反馈</text><text class="arrow">›</text>
+    </button>
+  </view>
+</block>

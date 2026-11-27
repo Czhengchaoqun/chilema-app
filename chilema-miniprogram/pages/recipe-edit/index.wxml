@@ -1,0 +1,88 @@
+<view wx:if="{{!form.id}}" class="smart">
+  <button class="smart-btn" bindtap="openPaste">粘贴文字识别</button>
+  <button class="smart-btn" bindtap="recognizeImage">拍照 / 截图识别</button>
+</view>
+
+<view class="card">
+  <view class="basic">
+    <view class="cover-box" bindtap="chooseCover">
+      <image wx:if="{{form.coverUrl}}" class="cover" src="{{form.coverUrl}}" mode="aspectFill" />
+      <view wx:else class="cover cover-add">
+        <view class="cover-plus">+</view>
+        <view class="tiny">成品图</view>
+      </view>
+    </view>
+    <view class="basic-right">
+      <view class="label">菜名</view>
+      <input class="name-input" placeholder="例如：番茄炒蛋" placeholder-class="tiny" maxlength="30" value="{{form.name}}" data-field="name" bindinput="onField" />
+    </view>
+  </view>
+
+  <view class="label label-gap">分类<text class="tiny">　不选则归到"其他"</text></view>
+  <view class="chip-wrap">
+    <view wx:for="{{categories}}" wx:key="*this" class="chip chip-line {{item === form.category ? 'active' : ''}}" data-name="{{item}}" bindtap="onCategory">{{item}}</view>
+  </view>
+</view>
+
+<view class="card public-row">
+  <view class="public-text">
+    <view>公开到广场</view>
+    <view class="tiny">打开后所有人都能看到这道菜，也可以复制到自己的菜谱里</view>
+  </view>
+  <switch checked="{{form.publicFlag}}" color="#F26B3A" bindchange="onPublic" />
+</view>
+
+<view wx:if="{{!showMore}}" class="more-toggle" bindtap="toggleMore">补充食材、做法和备注（可以以后再填）</view>
+
+<block wx:if="{{showMore}}">
+  <view class="card">
+    <view class="section-title">食材</view>
+    <view wx:for="{{form.ingredients}}" wx:key="index" class="row">
+      <input class="row-input row-name" placeholder="食材" placeholder-class="tiny" maxlength="20" value="{{item.name}}" data-index="{{index}}" data-field="name" bindinput="onIngredient" />
+      <input class="row-input row-amount" placeholder="用量" placeholder-class="tiny" maxlength="20" value="{{item.amount}}" data-index="{{index}}" data-field="amount" bindinput="onIngredient" />
+      <view class="row-del" data-index="{{index}}" bindtap="removeIngredient">删除</view>
+    </view>
+    <view class="add-line" bindtap="addIngredient">+ 添加一项食材</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">做法</view>
+    <view wx:for="{{form.steps}}" wx:key="index" class="step">
+      <view class="step-head">
+        <view class="step-no">第 {{index + 1}} 步</view>
+        <view class="row-del" data-index="{{index}}" bindtap="removeStep">删除</view>
+      </view>
+      <textarea class="step-text" auto-height placeholder="这一步怎么做" placeholder-class="tiny" maxlength="300" value="{{item.text}}" data-index="{{index}}" bindinput="onStep" />
+      <view class="step-image" data-index="{{index}}" bindtap="chooseStepImage">
+        <image wx:if="{{item.imageUrl}}" class="cover" src="{{item.imageUrl}}" mode="aspectFill" />
+        <view wx:else class="tiny">+ 步骤图（可选）</view>
+      </view>
+    </view>
+    <view class="add-line" bindtap="addStep">+ 添加一步</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">备注</view>
+    <textarea class="remark" auto-height placeholder="小贴士、口味调整、适合的场合……" placeholder-class="tiny" maxlength="500" value="{{form.remark}}" data-field="remark" bindinput="onField" />
+  </view>
+</block>
+
+<view class="bottom-space"></view>
+<view class="bottom-bar">
+  <button wx:if="{{!form.id}}" class="btn btn-ghost" disabled="{{saving}}" data-again="1" bindtap="save">保存并继续添加</button>
+  <button class="btn btn-primary" disabled="{{saving}}" data-again="0" bindtap="save">保存</button>
+</view>
+
+<!-- 粘贴文字识别弹层 -->
+<view wx:if="{{showPaste}}" class="mask" bindtap="closePaste"></view>
+<view wx:if="{{showPaste}}" class="sheet">
+  <view class="sheet-head">
+    <view class="section-title sheet-title">粘贴菜谱文字</view>
+    <view class="sheet-link" bindtap="readClipboard">读取剪贴板</view>
+  </view>
+  <textarea class="paste" placeholder="把从别处复制的菜谱整段贴进来，会自动拆成食材和步骤" placeholder-class="tiny" maxlength="5000" value="{{pasteText}}" bindinput="onPasteInput" fixed />
+  <view class="sheet-actions">
+    <button class="btn btn-plain" bindtap="closePaste">取消</button>
+    <button class="btn btn-primary" bindtap="recognizeText">开始识别</button>
+  </view>
+</view>

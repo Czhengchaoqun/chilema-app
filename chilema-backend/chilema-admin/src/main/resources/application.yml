@@ -1,0 +1,38 @@
+server:
+  port: 8081
+
+spring:
+  datasource:
+    # 与小程序后端共用同一个数据库。开发环境直接打开 chilema-server/data 下的 H2 库文件，
+    # AUTO_SERVER=TRUE 允许两个服务同时访问；因此要在 chilema-admin 目录下启动本服务
+    url: jdbc:h2:file:../chilema-server/data/recipe;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;AUTO_SERVER=TRUE
+    username: sa
+    password:
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          # 后台页面文件要求浏览器每次先确认是否有更新，避免发布新版本后还显示旧页面
+          no-cache: true
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      # schema.sql 里给旧库补字段的 ALTER 语句在新库上会报"字段已存在"，需要忽略后继续
+      continue-on-error: true
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+app:
+  upload:
+    # 必须指向小程序后端保存图片的同一个目录，后台删除违规图片时要删这里的文件
+    dir: ${UPLOAD_DIR:../chilema-server/uploads}

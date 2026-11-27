@@ -1,0 +1,210 @@
+page {
+  --primary: #F26B3A;
+  --primary-light: #FFF0E8;
+  --text: #2B2622;
+  --text-2: #7A726A;
+  --text-3: #B3ABA2;
+  --line: #EFEAE4;
+  --bg: #F7F4F0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 28rpx;
+  line-height: 1.5;
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  box-sizing: border-box;
+}
+
+view, text, input, textarea, button, scroll-view {
+  box-sizing: border-box;
+}
+
+.card {
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 28rpx;
+  margin: 24rpx;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  margin-bottom: 20rpx;
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.tiny {
+  font-size: 24rpx;
+  color: var(--text-3);
+}
+
+/* 按钮：去掉微信默认样式后统一外观 */
+button {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 28rpx;
+  line-height: 1.5;
+  font-weight: 400;
+}
+button::after {
+  border: none;
+}
+
+.btn {
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 44rpx;
+  text-align: center;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+}
+.btn-ghost {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+.btn-plain {
+  background: #fff;
+  color: var(--text-2);
+  border: 2rpx solid var(--line);
+}
+.btn[disabled] {
+  opacity: .5;
+}
+
+.chip {
+  display: inline-block;
+  padding: 8rpx 24rpx;
+  border-radius: 999rpx;
+  background: #fff;
+  color: var(--text-2);
+  font-size: 26rpx;
+  margin-right: 16rpx;
+  border: 2rpx solid transparent;
+}
+.chip.active {
+  background: var(--primary-light);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+/* 没有封面图时，用菜名首字做占位 */
+.cover {
+  width: 100%;
+  height: 100%;
+  border-radius: 16rpx;
+  background: var(--primary-light);
+}
+.cover-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 44rpx;
+}
+
+.empty {
+  padding: 120rpx 60rpx;
+  text-align: center;
+  color: var(--text-2);
+}
+.empty .empty-title {
+  font-size: 32rpx;
+  color: var(--text);
+  font-weight: 600;
+  margin-bottom: 12rpx;
+}
+
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 20rpx 24rpx;
+  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
+  background: #fff;
+  box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, .04);
+  display: flex;
+  gap: 20rpx;
+  z-index: 10;
+}
+.bottom-bar .btn {
+  flex: 1;
+}
+.bottom-space {
+  height: calc(160rpx + env(safe-area-inset-bottom));
+}
+
+.avatar {
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+/* 骨架屏：数据回来之前先画出内容的大致轮廓，比一片空白更让人知道"正在加载" */
+.sk {
+  border-radius: 12rpx;
+  background: linear-gradient(90deg, #EFEAE4 25%, #F8F6F3 37%, #EFEAE4 63%);
+  background-size: 400% 100%;
+  animation: sk-shine 1.4s ease infinite;
+}
+@keyframes sk-shine {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+.sk-row {
+  display: flex;
+  gap: 24rpx;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 20rpx;
+  margin: 20rpx 24rpx 0;
+}
+.sk-cover {
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 16rpx;
+  flex-shrink: 0;
+}
+.sk-lines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20rpx;
+}
+.sk-line {
+  height: 28rpx;
+}
+.sk-line.mid {
+  width: 70%;
+}
+.sk-line.short {
+  width: 40%;
+}
+
+/* 加载失败：说明情况并给一个重试按钮，不让用户停在空白页 */
+.error-box {
+  padding: 120rpx 60rpx;
+  text-align: center;
+  color: var(--text-2);
+}
+.error-box .btn {
+  display: inline-block;
+  margin-top: 32rpx;
+  padding: 0 64rpx;
+}

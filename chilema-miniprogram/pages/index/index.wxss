@@ -1,0 +1,175 @@
+.top {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 20rpx 24rpx 12rpx;
+  background: #FFF8F2;
+}
+.search {
+  flex: 1;
+  min-width: 0;
+  height: 72rpx;
+  background: #fff;
+  border-radius: 36rpx;
+  padding: 0 28rpx;
+  display: flex;
+  align-items: center;
+}
+.search-input {
+  flex: 1;
+  font-size: 28rpx;
+}
+
+.chips {
+  white-space: nowrap;
+  padding: 16rpx 24rpx 8rpx;
+  background: #FFF8F2;
+}
+
+.list {
+  padding: 8rpx 24rpx 0;
+}
+.item {
+  display: flex;
+  gap: 24rpx;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 20rpx;
+  margin-top: 20rpx;
+}
+.item-cover {
+  width: 160rpx;
+  height: 160rpx;
+  flex-shrink: 0;
+}
+.item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.item-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+.item-tag {
+  padding: 2rpx 16rpx;
+  border-radius: 8rpx;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 22rpx;
+}
+
+.fab-space {
+  height: 200rpx;
+}
+.fab {
+  position: fixed;
+  right: 36rpx;
+  bottom: 48rpx;
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-size: 64rpx;
+  line-height: 104rpx;
+  text-align: center;
+  box-shadow: 0 12rpx 32rpx rgba(242, 107, 58, .4);
+}
+
+.tag-public {
+  background: #E8F5EC;
+  color: #2E8B57;
+}
+.tag-source {
+  background: var(--bg);
+  color: var(--text-2);
+}
+.empty-btn {
+  margin-top: 40rpx;
+}
+
+.tag-down {
+  background: #FDECEC;
+  color: #D64545;
+}
+
+.manage {
+  flex-shrink: 0;
+  padding: 16rpx 8rpx 16rpx 16rpx;
+  color: var(--primary);
+  font-size: 28rpx;
+}
+.item {
+  align-items: center;
+  border: 2rpx solid transparent;
+}
+.item-checked {
+  border-color: var(--primary);
+}
+.check {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  border: 3rpx solid #D9D2CA;
+  color: #fff;
+  font-size: 26rpx;
+  line-height: 38rpx;
+  text-align: center;
+  flex-shrink: 0;
+}
+.check.on {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+/* 本页是 tab 页，固定在底部的操作栏会自动位于底部导航之上 */
+.batch-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16rpx 24rpx 20rpx;
+  background: #fff;
+  box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, .06);
+  z-index: 10;
+}
+.batch-info {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  margin-bottom: 16rpx;
+}
+.batch-all {
+  color: var(--primary);
+  font-weight: 600;
+}
+.batch-actions {
+  display: flex;
+  gap: 16rpx;
+}
+.batch-btn {
+  flex: 1;
+  height: 72rpx;
+  line-height: 72rpx;
+  text-align: center;
+  border-radius: 36rpx;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 26rpx;
+  font-weight: 600;
+}
+.batch-danger {
+  background: #FDECEC;
+  color: #D64545;
+}

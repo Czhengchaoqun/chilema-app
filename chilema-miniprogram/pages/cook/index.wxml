@@ -1,0 +1,30 @@
+<view wx:if="{{recipe}}" class="page">
+  <view class="progress">
+    <view class="progress-bar" style="width: {{(current + 1) * 100 / total}}%"></view>
+  </view>
+
+  <swiper class="swiper" current="{{current}}" bindchange="onSwiperChange">
+    <swiper-item>
+      <scroll-view class="slide" scroll-y>
+        <view class="step-label">先备好食材</view>
+        <view wx:if="{{!recipe.ingredients.length}}" class="muted">这道菜没有记食材。</view>
+        <view wx:for="{{recipe.ingredients}}" wx:key="index" class="ingredient">
+          <text>{{item.name}}</text>
+          <text class="muted">{{item.amount}}</text>
+        </view>
+      </scroll-view>
+    </swiper-item>
+    <swiper-item wx:for="{{recipe.steps}}" wx:key="index">
+      <scroll-view class="slide" scroll-y>
+        <view class="step-label">第 {{index + 1}} 步 / 共 {{recipe.steps.length}} 步</view>
+        <view class="step-text">{{item.text}}</view>
+        <image wx:if="{{item.imageUrl}}" class="step-image" src="{{item.imageUrl}}" mode="widthFix" data-url="{{item.imageUrl}}" bindtap="preview" />
+      </scroll-view>
+    </swiper-item>
+  </swiper>
+
+  <view class="controls">
+    <button class="btn btn-plain" disabled="{{current === 0}}" bindtap="prev">上一步</button>
+    <button class="btn btn-primary" bindtap="next">{{current === total - 1 ? '做好了' : '下一步'}}</button>
+  </view>
+</view>

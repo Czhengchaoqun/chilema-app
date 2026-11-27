@@ -1,0 +1,76 @@
+<view class="top">
+  <view class="search">
+    <input class="search-input" placeholder="搜索菜名" placeholder-class="tiny" value="{{keyword}}" bindinput="onKeyword" confirm-type="search" />
+  </view>
+  <view wx:if="{{all.length}}" class="manage" bindtap="toggleManage">{{managing ? '完成' : '管理'}}</view>
+</view>
+
+<scroll-view wx:if="{{all.length}}" class="chips" scroll-x enable-flex>
+  <view wx:for="{{categories}}" wx:key="*this" class="chip {{item === activeCategory ? 'active' : ''}}" data-name="{{item}}" bindtap="onCategory">{{item}}</view>
+</scroll-view>
+
+<view wx:if="{{loadError}}" class="error-box">
+  <view>{{loadError}}</view>
+  <button class="btn btn-ghost" bindtap="load">重试</button>
+</view>
+
+<!-- 首次加载时的骨架屏 -->
+<view wx:if="{{!loaded}}">
+  <view wx:for="{{4}}" wx:key="*this" class="sk-row">
+    <view class="sk sk-cover"></view>
+    <view class="sk-lines">
+      <view class="sk sk-line mid"></view>
+      <view class="sk sk-line"></view>
+      <view class="sk sk-line short"></view>
+    </view>
+  </view>
+</view>
+
+<view wx:elif="{{!all.length && !loadError}}" class="empty">
+  <view class="empty-title">还没有菜谱</view>
+  <view>点右下角的 + 添加第一道拿手菜。</view>
+  <view>可以只填菜名，也可以粘贴一段文字自动识别。</view>
+  <button class="btn btn-ghost empty-btn" bindtap="goExplore">去广场看看别人的菜谱</button>
+</view>
+
+<view wx:elif="{{!list.length && !loadError}}" class="empty">
+  <view>没有找到符合条件的菜</view>
+</view>
+
+<view class="list">
+  <view wx:for="{{list}}" wx:key="id" class="item {{managing && item.checked ? 'item-checked' : ''}}" data-id="{{item.id}}" bindtap="onItemTap">
+    <view wx:if="{{managing}}" class="check {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+    <view class="item-cover">
+      <image wx:if="{{item.coverUrl}}" class="cover" src="{{item.coverThumb}}" mode="aspectFill" lazy-load />
+      <view wx:else class="cover cover-placeholder" style="{{item.coverStyle}}">{{item.initial}}</view>
+    </view>
+    <view class="item-body">
+      <view class="item-name">{{item.name}}</view>
+      <view class="tiny">{{item.summary}}</view>
+      <view class="item-tags">
+        <view class="item-tag">{{item.category}}</view>
+        <view wx:if="{{item.publicFlag && item.auditStatus === 0}}" class="item-tag tag-public">已公开</view>
+        <view wx:if="{{item.publicFlag && item.auditStatus === 1}}" class="item-tag tag-source">审核中</view>
+        <view wx:if="{{item.publicFlag && item.auditStatus === 2}}" class="item-tag tag-down">已被下架</view>
+        <view wx:if="{{item.sourceAuthor}}" class="item-tag tag-source">来自 {{item.sourceAuthor}}</view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<view class="fab-space"></view>
+<view wx:if="{{!managing}}" class="fab" bindtap="onAdd">+</view>
+
+<!-- 管理模式的批量操作栏 -->
+<view wx:if="{{managing}}" class="batch-bar">
+  <view class="batch-info">
+    <view class="batch-all" bindtap="toggleAll">全选</view>
+    <text class="tiny">已选 {{selectedCount}} 道</text>
+  </view>
+  <view class="batch-actions">
+    <view class="batch-btn" data-action="publish" bindtap="onBatch">公开</view>
+    <view class="batch-btn" data-action="unpublish" bindtap="onBatch">取消公开</view>
+    <view class="batch-btn" data-action="meal" bindtap="onBatch">发起点菜</view>
+    <view class="batch-btn batch-danger" data-action="delete" bindtap="onBatch">删除</view>
+  </view>
+</view>

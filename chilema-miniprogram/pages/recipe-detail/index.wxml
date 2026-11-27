@@ -1,0 +1,91 @@
+<view wx:if="{{!recipe && !loadFailed}}">
+  <view class="sk sk-hero"></view>
+  <view class="card">
+    <view class="sk sk-line mid sk-title"></view>
+    <view class="sk sk-line short sk-gap"></view>
+  </view>
+  <view class="card">
+    <view class="sk sk-line short"></view>
+    <view class="sk sk-line sk-gap"></view>
+    <view class="sk sk-line sk-gap"></view>
+    <view class="sk sk-line mid sk-gap"></view>
+  </view>
+</view>
+
+<view wx:if="{{loadFailed}}" class="error-box">
+  <view>这道菜谱没能加载出来。</view>
+  <view>可能是网络问题，也可能已被作者删除或取消公开。</view>
+  <button class="btn btn-ghost" bindtap="load">重试</button>
+</view>
+
+<block wx:if="{{recipe}}">
+  <image wx:if="{{recipe.coverUrl}}" class="hero" src="{{recipe.coverUrl}}" mode="aspectFill" data-url="{{recipe.coverUrl}}" bindtap="preview" />
+
+  <view class="card">
+    <view class="name">{{recipe.name}}</view>
+    <view class="tags">
+      <view class="tag">{{recipe.category}}</view>
+      <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 0}}" class="tag tag-public">已公开 · {{recipe.forkCount}} 人收录 · {{recipe.favoriteCount}} 人收藏</view>
+      <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 1}}" class="tag tag-private">审核中，通过后出现在广场</view>
+      <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 2}}" class="tag tag-down">已被下架</view>
+      <view wx:if="{{recipe.mine && !recipe.publicFlag}}" class="tag tag-private">仅自己可见</view>
+    </view>
+    <view wx:if="{{!recipe.mine && recipe.authorName}}" class="author" bindtap="openAuthor">
+      <view class="avatar author-avatar">
+        <image wx:if="{{recipe.authorAvatar}}" class="author-img" src="{{recipe.authorAvatar}}" mode="aspectFill" />
+        <text wx:else>{{recipe.authorInitial}}</text>
+      </view>
+      <text class="muted">{{recipe.authorName}} 的菜谱<text wx:if="{{recipe.publicFlag}}"> · {{recipe.forkCount}} 人收录 · {{recipe.favoriteCount}} 人收藏</text></text>
+      <text class="author-more">看 TA 的其他菜 ›</text>
+    </view>
+    <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 2 && recipe.auditRemark}}" class="down-reason">下架原因：{{recipe.auditRemark}}。修改后重新保存，会再次提交审核。</view>
+    <view wx:if="{{recipe.sourceAuthor}}" class="tiny source">改编自 {{recipe.sourceAuthor}} 的菜谱</view>
+    <view wx:if="{{recipe.remark}}" class="remark muted">{{recipe.remark}}</view>
+  </view>
+
+  <view wx:if="{{recipe.ingredients.length}}" class="card">
+    <view class="section-title">食材</view>
+    <view wx:for="{{recipe.ingredients}}" wx:key="index" class="ingredient">
+      <text>{{item.name}}</text>
+      <text class="muted">{{item.amount}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{recipe.steps.length}}" class="card">
+    <view class="steps-head">
+      <view class="section-title steps-title">做法</view>
+      <view class="cook-entry" bindtap="onCook">做菜模式 ›</view>
+    </view>
+    <view wx:for="{{recipe.steps}}" wx:key="index" class="step">
+      <view class="step-no">{{index + 1}}</view>
+      <view class="step-body">
+        <view wx:if="{{item.text}}" class="step-text">{{item.text}}</view>
+        <image wx:if="{{item.imageUrl}}" class="step-image" src="{{item.imageUrl}}" mode="widthFix" data-url="{{item.imageUrl}}" bindtap="preview" />
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{recipe.mine && !recipe.ingredients.length && !recipe.steps.length}}" class="empty">
+    <view>这道菜只记了菜名</view>
+    <view>点下方"编辑"可以补充食材和做法</view>
+  </view>
+
+  <block wx:if="{{!recipe.mine && recipe.publicFlag}}">
+    <view class="report" bindtap="onReport">举报这道菜谱</view>
+    <view class="bottom-space"></view>
+    <view class="bottom-bar">
+      <button class="btn share-btn {{recipe.favorited ? 'btn-ghost' : 'btn-plain'}}" bindtap="onFavorite">{{recipe.favorited ? '已收藏' : '收藏'}}</button>
+      <button class="btn btn-plain share-btn" open-type="share">转发</button>
+      <button class="btn btn-primary" disabled="{{forking}}" bindtap="onFork">加到我的菜谱</button>
+    </view>
+  </block>
+
+  <block wx:if="{{recipe.mine}}">
+    <view class="bottom-space"></view>
+    <view class="bottom-bar">
+      <button class="btn btn-plain" bindtap="onDelete">删除</button>
+      <button wx:if="{{recipe.publicFlag && recipe.auditStatus === 0}}" class="btn btn-plain" open-type="share">转发</button>
+      <button class="btn btn-primary" bindtap="onEdit">编辑</button>
+    </view>
+  </block>
+</block>

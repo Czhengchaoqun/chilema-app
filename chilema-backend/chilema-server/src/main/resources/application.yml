@@ -1,0 +1,59 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    # 开发环境：H2 文件库（MySQL 兼容模式），数据落在 chilema-server/data 目录。
+    # AUTO_SERVER=TRUE 允许管理后台服务同时打开同一个库文件
+    url: jdbc:h2:file:./data/recipe;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;AUTO_SERVER=TRUE
+    username: sa
+    password:
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      # schema.sql 里给旧库补字段的 ALTER 语句在新库上会报"字段已存在"，需要忽略后继续
+      continue-on-error: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+app:
+  wx:
+    # 小程序 AppID / AppSecret，mock-login=false 时必填
+    app-id: ${WX_APP_ID:}
+    app-secret: ${WX_APP_SECRET:}
+    # true：不调用微信接口，用请求里的 mockUser 作为身份，便于本地在开发者工具里模拟多个用户
+    mock-login: ${WX_MOCK_LOGIN:true}
+    # 微信消息推送的 Token，用来校验图片检测结果回调确实来自微信；不配置则拒绝所有回调
+    callback-token: ${WX_CALLBACK_TOKEN:}
+    # 好友点菜时给主人发的订阅消息。template-id 为空则不发。
+    # 三个 key 要和你在微信后台选用的模板字段一一对应（在模板详情里能看到，形如 thing1、time3）
+    subscribe:
+      template-id: ${WX_SUBSCRIBE_TEMPLATE_ID:}
+      title-key: ${WX_SUBSCRIBE_TITLE_KEY:thing1}
+      user-key: ${WX_SUBSCRIBE_USER_KEY:thing2}
+      time-key: ${WX_SUBSCRIBE_TIME_KEY:time3}
+  upload:
+    # 图片本地存储目录
+    dir: ${UPLOAD_DIR:./uploads}
+    # 图片对外访问前缀（小程序能访问到的后端地址）
+    base-url: ${UPLOAD_BASE_URL:http://localhost:8080}
+  ai:
+    # Claude API Key，为空时"粘贴识别/拍照识别"不可用，其余功能不受影响
+    api-key: ${ANTHROPIC_API_KEY:}
+    # 可选：自定义网关地址，为空则使用官方地址
+    base-url: ${ANTHROPIC_BASE_URL:}
+    model: claude-opus-5-5

@@ -1,0 +1,35 @@
+<view wx:if="{{loadError}}" class="error-box">
+  <view>{{loadError}}</view>
+  <button class="btn btn-ghost" bindtap="load">重试</button>
+</view>
+
+<view wx:if="{{!loaded}}">
+  <view wx:for="{{3}}" wx:key="*this" class="card">
+    <view class="sk sk-line mid"></view>
+    <view class="sk sk-line short sk-gap"></view>
+    <view class="sk sk-line sk-gap"></view>
+  </view>
+</view>
+
+<view wx:if="{{loaded && !loadError && !list.length}}" class="empty">
+  <view class="empty-title">还没有饭局</view>
+  <view>发起一次点菜，把菜单分享给好友，</view>
+  <view>大家各自勾选想吃的菜，结果会汇总到这里。</view>
+</view>
+
+<view wx:for="{{list}}" wx:key="id" class="card meal" data-code="{{item.shareCode}}" bindtap="open">
+  <view class="meal-head">
+    <view class="meal-title">{{item.title}}</view>
+    <view class="status {{item.status === 'OPEN' ? 'open' : ''}}">{{item.status === 'OPEN' ? '点菜中' : '已结束'}}</view>
+  </view>
+  <view wx:if="{{item.mealTime}}" class="muted">{{item.mealTime}}</view>
+  <view class="meal-foot">
+    <text class="tiny">{{item.owner ? '我发起的' : item.ownerName + ' 发起'}} · {{item.createTime}}</text>
+    <text class="count">{{item.memberCount}} 人 · 已点 {{item.totalCount}} 份</text>
+  </view>
+</view>
+
+<view class="bottom-space"></view>
+<view class="create-bar">
+  <button class="btn btn-primary" bindtap="onCreate">发起点菜</button>
+</view>

@@ -1,0 +1,82 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: 28rpx;
+  padding: 40rpx 32rpx 72rpx;
+  background: linear-gradient(160deg, #F78A56, #F26B3A);
+  color: #fff;
+}
+.avatar-btn {
+  flex-shrink: 0;
+  width: 128rpx;
+  height: 128rpx;
+  border-radius: 50%;
+}
+.big-avatar {
+  width: 128rpx;
+  height: 128rpx;
+  font-size: 52rpx;
+  background: #fff;
+  border: 4rpx solid rgba(255, 255, 255, .6);
+}
+.avatar-img {
+  width: 100%;
+  height: 100%;
+}
+.head-main {
+  flex: 1;
+  min-width: 0;
+}
+.name-input {
+  height: 64rpx;
+  font-size: 38rpx;
+  font-weight: 700;
+  color: #fff;
+}
+.name-placeholder {
+  color: rgba(255, 255, 255, .7);
+  font-weight: 400;
+}
+.head-hint {
+  font-size: 22rpx;
+  opacity: .85;
+}
+
+/* 统计卡片压在头部色块上，形成层次 */
+.stats {
+  display: flex;
+  margin-top: -44rpx;
+  padding: 28rpx 0;
+}
+.stat {
+  flex: 1;
+  text-align: center;
+}
+.stat-num {
+  font-size: 40rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.menu {
+  padding: 0 28rpx;
+}
+.menu-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  height: 104rpx;
+  font-size: 30rpx;
+  color: var(--text);
+  text-align: left;
+  border-bottom: 2rpx solid var(--line);
+  border-radius: 0;
+}
+.menu-item:last-child {
+  border-bottom: none;
+}
+.arrow {
+  color: var(--text-3);
+  font-size: 40rpx;
+}

@@ -1,0 +1,39 @@
+<view wx:if="{{loadError}}" class="error-box">
+  <view>{{loadError}}</view>
+  <button class="btn btn-ghost" bindtap="load">重试</button>
+</view>
+
+<view wx:if="{{!loaded}}">
+  <view wx:for="{{4}}" wx:key="*this" class="sk-row">
+    <view class="sk sk-cover"></view>
+    <view class="sk-lines">
+      <view class="sk sk-line mid"></view>
+      <view class="sk sk-line short"></view>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{loaded && !loadError && !list.length}}" class="empty">
+  <view class="empty-title">还没有收藏</view>
+  <view>在广场看到想做的菜，点"收藏"先存起来。</view>
+  <button class="btn btn-ghost empty-btn" bindtap="goExplore">去广场逛逛</button>
+</view>
+
+<view class="list">
+  <view wx:for="{{list}}" wx:key="id" class="item" data-id="{{item.id}}" bindtap="openDetail">
+    <view class="item-cover">
+      <image wx:if="{{item.coverUrl}}" class="cover" src="{{item.coverThumb}}" mode="aspectFill" lazy-load />
+      <view wx:else class="cover cover-placeholder" style="{{item.coverStyle}}">{{item.initial}}</view>
+    </view>
+    <view class="item-body">
+      <view class="item-name">{{item.name}}</view>
+      <view wx:if="{{item.summary}}" class="tiny">{{item.summary}}</view>
+      <view class="item-foot">
+        <text class="item-author">{{item.authorName}}</text>
+        <text class="item-tag">{{item.category}}</text>
+      </view>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{list.length}}" class="hint tiny">作者取消公开或删除的菜谱不会显示在这里。想长期保留，可以点进去"加到我的菜谱"。</view>

@@ -1,0 +1,113 @@
+<view wx:if="{{detail}}" class="page">
+  <!-- 饭局信息 -->
+  <view class="head">
+    <view class="head-main">
+      <view class="head-title">{{detail.title}}</view>
+      <view class="head-sub">{{detail.ownerName}} 发起<text wx:if="{{detail.mealTime}}"> · {{detail.mealTime}}</text></view>
+      <view wx:if="{{detail.remark}}" class="head-sub">{{detail.remark}}</view>
+    </view>
+    <button class="share-btn" open-type="share">邀请好友</button>
+  </view>
+
+  <view wx:if="{{detail.status !== 'OPEN'}}" class="notice">点菜已结束，下面是最终结果</view>
+  <view wx:elif="{{showShareTip}}" class="notice notice-tip" bindtap="closeShareTip">菜单已生成。点右上角"邀请好友"发给朋友，他们点的菜会实时出现在这里。</view>
+  <view wx:elif="{{defaultNickname}}" class="notice notice-tip" bindtap="goSetNickname">你现在显示为"{{defaultNickname}}"，点这里改个昵称，方便朋友认出你</view>
+
+  <!-- 菜单：左分类、右菜品 -->
+  <view class="body">
+    <scroll-view class="side" scroll-y>
+      <view wx:for="{{groups}}" wx:key="name" class="side-item {{index === activeCategory ? 'active' : ''}}" data-index="{{index}}" bindtap="onCategory">
+        <text>{{item.name}}</text>
+        <view wx:if="{{item.myCount}}" class="badge">{{item.myCount}}</view>
+      </view>
+    </scroll-view>
+
+    <scroll-view class="main" scroll-y scroll-into-view="{{scrollTo}}" scroll-with-animation>
+      <view wx:if="{{!groups.length}}" class="empty">菜单是空的，主人可能把菜谱删掉了</view>
+      <view wx:for="{{groups}}" wx:key="name" wx:for-item="group" wx:for-index="groupIndex" id="group-{{groupIndex}}">
+        <view class="group-name">{{group.name}}</view>
+        <view wx:for="{{group.dishes}}" wx:key="recipeId" class="dish">
+          <view class="dish-cover" data-id="{{item.recipeId}}" bindtap="openRecipe">
+            <image wx:if="{{item.coverUrl}}" class="cover" src="{{item.coverThumb}}" mode="aspectFill" lazy-load />
+            <view wx:else class="cover cover-placeholder" style="{{item.coverStyle}}">{{item.initial}}</view>
+          </view>
+          <view class="dish-body">
+            <view class="dish-name" data-id="{{item.recipeId}}" bindtap="openRecipe">{{item.name}}</view>
+            <view class="dish-who">{{item.who || '还没有人点'}}</view>
+            <view class="stepper" wx:if="{{detail.status === 'OPEN'}}">
+              <block wx:if="{{item.myQuantity > 0}}">
+                <view class="step-btn minus" data-id="{{item.recipeId}}" data-delta="-1" bindtap="changeQuantity">−</view>
+                <view class="step-num">{{item.myQuantity}}</view>
+              </block>
+              <view class="step-btn plus" data-id="{{item.recipeId}}" data-delta="1" bindtap="changeQuantity">+</view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view class="main-space"></view>
+    </scroll-view>
+  </view>
+
+  <!-- 底部汇总条 -->
+  <view class="bar">
+    <view class="bar-info" bindtap="toggleSummary">
+      <view class="bar-total">大家已点 {{detail.totalCount}} 份</view>
+      <view class="bar-sub">{{detail.members.length}} 人参与 · 我点了 {{myCount}} 份</view>
+    </view>
+    <button class="bar-btn" bindtap="toggleSummary">查看已点</button>
+  </view>
+
+  <!-- 汇总面板 -->
+  <view wx:if="{{showSummary}}" class="mask" bindtap="toggleSummary"></view>
+  <view wx:if="{{showSummary}}" class="sheet">
+    <view class="tabs">
+      <view class="tab {{summaryTab === 'dish' ? 'active' : ''}}" data-tab="dish" bindtap="onSummaryTab">按菜品</view>
+      <view class="tab {{summaryTab === 'member' ? 'active' : ''}}" data-tab="member" bindtap="onSummaryTab">按人</view>
+      <view class="tab-close" bindtap="toggleSummary">收起</view>
+    </view>
+
+    <scroll-view class="sheet-body" scroll-y>
+      <block wx:if="{{summaryTab === 'dish'}}">
+        <view wx:if="{{!orderedDishes.length}}" class="sheet-empty">还没有人点菜</view>
+        <view wx:for="{{orderedDishes}}" wx:key="recipeId" class="sum-row">
+          <view class="sum-main">
+            <view class="sum-name">{{item.name}}</view>
+            <view class="tiny">{{item.who}}</view>
+          </view>
+          <view class="sum-count">×{{item.totalQuantity}}</view>
+        </view>
+      </block>
+
+      <block wx:else>
+        <view wx:for="{{detail.members}}" wx:key="userId" class="sum-row">
+          <view class="avatar member-avatar">
+            <image wx:if="{{item.avatarUrl}}" class="member-img" src="{{item.avatarUrl}}" mode="aspectFill" />
+            <text wx:else>{{item.initial}}</text>
+          </view>
+          <view class="sum-main">
+            <view class="sum-name">{{item.nickname}}<text wx:if="{{item.isMe}}" class="tiny">（我）</text><text wx:if="{{item.owner}}" class="owner-tag">主人</text></view>
+            <view class="tiny">{{item.dishText || '还没点'}}</view>
+            <view wx:if="{{item.remark}}" class="member-remark">备注：{{item.remark}}</view>
+          </view>
+          <view class="sum-count">{{item.itemCount}} 份</view>
+        </view>
+      </block>
+    </scroll-view>
+
+    <view class="remark-row">
+      <text class="remark-label">我的备注</text>
+      <input class="remark-input" placeholder="忌口、口味，例如：不吃辣" placeholder-class="tiny" maxlength="100" value="{{remarkDraft}}" bindinput="onRemarkInput" bindblur="saveRemark" bindconfirm="saveRemark" />
+    </view>
+
+    <view wx:if="{{detail.owner && canSubscribe && detail.status === 'OPEN'}}" class="notify-row">
+      <text class="tiny">{{detail.notifyOn ? '已开启：下一位好友点菜时会提醒你' : '想在好友点菜时收到微信提醒？'}}</text>
+      <text wx:if="{{!detail.notifyOn}}" class="notify-link" bindtap="onSubscribe">开启提醒</text>
+    </view>
+
+    <view class="sheet-actions">
+      <button class="btn btn-plain" bindtap="copySummary">复制清单</button>
+      <button class="btn btn-plain" bindtap="openShopping">买菜清单</button>
+      <button wx:if="{{detail.owner}}" class="btn {{detail.status === 'OPEN' ? 'btn-primary' : 'btn-ghost'}}" bindtap="changeStatus">{{detail.status === 'OPEN' ? '结束点菜' : '重新开放'}}</button>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,58 @@
+{
+  "pages": [
+    "pages/explore/index",
+    "pages/index/index",
+    "pages/meal-list/index",
+    "pages/mine/index",
+    "pages/recipe-edit/index",
+    "pages/recipe-detail/index",
+    "pages/meal-create/index",
+    "pages/meal-order/index",
+    "pages/favorites/index",
+    "pages/cook/index",
+    "pages/author/index",
+    "pages/shopping-list/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "今儿吃了嘛",
+    "navigationBarBackgroundColor": "#FFF8F2",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F7F4F0",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#9A938B",
+    "selectedColor": "#F26B3A",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/explore/index",
+        "text": "广场",
+        "iconPath": "images/tab/explore.png",
+        "selectedIconPath": "images/tab/explore-active.png"
+      },
+      {
+        "pagePath": "pages/index/index",
+        "text": "我的菜谱",
+        "iconPath": "images/tab/book.png",
+        "selectedIconPath": "images/tab/book-active.png"
+      },
+      {
+        "pagePath": "pages/meal-list/index",
+        "text": "饭局",
+        "iconPath": "images/tab/meal.png",
+        "selectedIconPath": "images/tab/meal-active.png"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "我的",
+        "iconPath": "images/tab/mine.png",
+        "selectedIconPath": "images/tab/mine-active.png"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

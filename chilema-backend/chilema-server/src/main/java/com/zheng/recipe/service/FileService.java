@@ -1,0 +1,134 @@
+package com.zheng.recipe.service;
+
+import com.zheng.recipe.common.BizException;
+import com.zheng.recipe.common.UploadFiles;
+import com.zheng.recipe.common.UserContext;
+import com.zheng.recipe.config.AppProperties;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * @className FileService
+ * @description 保存用户上传的菜品图片、步骤图、头像，并返回可访问地址
+ * @author zhengchaoqun
+ * @date 2026/11/27 14:11
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class FileService {
+
+    private static final Set<String> ALLOWED_EXT = new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "webp"));
+
+    private final AppProperties appProperties;
+
+    private final ContentSecurityService contentSecurityService;
+
+    /** 缩略图最长边的像素。列表里的封面最大显示约 350 像素宽，留一点余量保证高清屏上不糊 */
+    private static final int THUMB_MAX_SIDE = 480;
+
+    public String uploadImage(MultipartFile file) {
+        // 1. 校验：非空、且扩展名在图片白名单内（文件名由服务端重新生成，不使用用户传入的名字，防止路径穿越）
+        if (file == null || file.isEmpty()) {
+            throw new BizException("请选择图片");
+        }
+        String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
+        ext = ext == null ? "" : ext.toLowerCase(Locale.ROOT);
+        if (!ALLOWED_EXT.contains(ext)) {
+            throw new BizException("只支持 jpg / png / gif / webp 图片");
+        }
+
+        // 2. 按日期分目录保存
+        String day = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        String fileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
+        Path target = Paths.get(appProperties.getUpload().getDir()).toAbsolutePath().normalize()
+                .resolve(day).resolve(fileName);
+        try {
+            Files.createDirectories(target.getParent());
+            file.transferTo(target);
+        } catch (IOException e) {
+            log.error("保存图片失败, target={}", target, e);
+            throw new BizException("图片上传失败，请重试");
+        }
+
+        // 3. 拼出访问地址，对应 WebConfig 中的 /files/** 映射
+        String baseUrl = appProperties.getUpload().getBaseUrl();
+        if (baseUrl.endsWith("/")) {
+            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+        }
+        String url = baseUrl + "/files/" + day + "/" + fileName;
+
+        // 4. 提交内容安全检测（异步出结果，违规的图片会在回调时被删除）
+        contentSecurityService.submitImageCheck(UserContext.currentUserId(), url, day + "/" + fileName);
+        return url;
+    }
+
+    /**
+     * 取一张图片的缩略图文件，没有就现场生成并保存。列表页用缩略图，能明显减少流量和加载时间。
+     * 生成不了缩略图时（文件已被删除返回 null；格式不支持则返回原图）由调用方决定怎么响应
+     *
+     * @param relativePath 图片相对上传目录的路径，调用方必须已校验过格式
+     */
+    public Path thumbnail(String relativePath) {
+        Path root = Paths.get(appProperties.getUpload().getDir()).toAbsolutePath().normalize();
+        Path original = root.resolve(relativePath).normalize();
+        Path thumb = root.resolve(UploadFiles.thumbRelativePath(relativePath)).normalize();
+        // 1. 再校验一次路径都在上传目录内，防止被用来读取其他文件
+        if (!original.startsWith(root) || !thumb.startsWith(root) || !Files.isRegularFile(original)) {
+            return null;
+        }
+        // 2. 已经生成过，直接用
+        if (Files.isRegularFile(thumb)) {
+            return thumb;
+        }
+        try {
+            // 3. 读原图。ImageIO 不支持的格式（如 webp）读出来是 null，这种情况退回原图
+            BufferedImage source = ImageIO.read(original.toFile());
+            if (source == null) {
+                return original;
+            }
+            // 4. 原图本来就不大时不放大，按原尺寸重新编码
+            double scale = Math.min(1.0, (double) THUMB_MAX_SIDE / Math.max(source.getWidth(), source.getHeight()));
+            int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
+            int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
+            // 5. 画到白底的 RGB 画布上再存成 JPEG：JPEG 没有透明通道，直接转会让透明区域变黑
+            BufferedImage target = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = target.createGraphics();
+            graphics.setColor(Color.WHITE);
+            graphics.fillRect(0, 0, width, height);
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            graphics.drawImage(source, 0, 0, width, height, null);
+            graphics.dispose();
+            // 6. 先写临时文件再改名：两个请求同时生成同一张缩略图时，不会读到写了一半的文件
+            Files.createDirectories(thumb.getParent());
+            Path temp = Files.createTempFile(thumb.getParent(), "thumb", ".tmp");
+            ImageIO.write(target, "jpg", temp.toFile());
+            Files.move(temp, thumb, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return thumb;
+        } catch (IOException | RuntimeException e) {
+            // 图片损坏等原因生成失败时退回原图，保证列表里至少能显示
+            log.warn("生成缩略图失败, relativePath={}", relativePath, e);
+            return original;
+        }
+    }
+}

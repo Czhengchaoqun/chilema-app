@@ -1,0 +1,63 @@
+.page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+.progress {
+  flex-shrink: 0;
+  height: 8rpx;
+  background: var(--line);
+}
+.progress-bar {
+  height: 100%;
+  background: var(--primary);
+  transition: width .2s;
+}
+.swiper {
+  flex: 1;
+  min-height: 0;
+}
+.slide {
+  height: 100%;
+  padding: 48rpx 48rpx 0;
+}
+.step-label {
+  font-size: 28rpx;
+  color: var(--primary);
+  font-weight: 600;
+  margin-bottom: 32rpx;
+}
+/* 做菜时人离手机有一段距离，字要比普通页面大很多 */
+.step-text {
+  font-size: 44rpx;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.step-image {
+  width: 100%;
+  margin-top: 32rpx;
+  border-radius: 20rpx;
+  display: block;
+}
+.ingredient {
+  display: flex;
+  justify-content: space-between;
+  gap: 24rpx;
+  padding: 24rpx 0;
+  font-size: 36rpx;
+  border-bottom: 2rpx solid var(--line);
+}
+.controls {
+  flex-shrink: 0;
+  display: flex;
+  gap: 20rpx;
+  padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+}
+.controls .btn {
+  flex: 1;
+  height: 108rpx;
+  line-height: 108rpx;
+  border-radius: 54rpx;
+  font-size: 34rpx;
+}

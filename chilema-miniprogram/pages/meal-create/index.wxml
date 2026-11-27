@@ -1,0 +1,42 @@
+<view class="card">
+  <view class="field">
+    <view class="label">饭局名称</view>
+    <input class="input" maxlength="30" value="{{title}}" data-field="title" bindinput="onField" />
+  </view>
+  <view class="field">
+    <view class="label">用餐时间</view>
+    <input class="input" placeholder="例如：周六晚 6 点（可不填）" placeholder-class="tiny" maxlength="30" value="{{mealTime}}" data-field="mealTime" bindinput="onField" />
+  </view>
+  <view class="field field-last">
+    <view class="label">给好友的话</view>
+    <input class="input" placeholder="例如：每人最多点 3 道（可不填）" placeholder-class="tiny" maxlength="200" value="{{remark}}" data-field="remark" bindinput="onField" />
+  </view>
+</view>
+
+<view class="card">
+  <view class="menu-head">
+    <view class="section-title menu-title">这次可以点的菜</view>
+    <view class="menu-all" bindtap="toggleAll">{{selectedCount < recipes.length ? '全选' : '全不选'}}</view>
+  </view>
+  <view wx:if="{{!loaded}}">
+    <view wx:for="{{4}}" wx:key="*this" class="sk-dish">
+      <view class="sk sk-dish-cover"></view>
+      <view class="sk sk-line mid"></view>
+    </view>
+  </view>
+  <view wx:elif="{{!recipes.length}}" class="muted">还没有菜谱。先去"我的菜谱"添加几道，或者到广场把喜欢的菜加进来。</view>
+  <view wx:for="{{recipes}}" wx:key="id" class="dish" data-index="{{index}}" bindtap="toggle">
+    <view class="check {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+    <view class="dish-cover">
+      <image wx:if="{{item.coverUrl}}" class="cover" src="{{item.coverUrl}}" mode="aspectFill" lazy-load />
+      <view wx:else class="cover cover-placeholder dish-initial" style="{{item.coverStyle}}">{{item.initial}}</view>
+    </view>
+    <view class="dish-name">{{item.name}}</view>
+    <view class="tiny">{{item.category}}</view>
+  </view>
+</view>
+
+<view class="bottom-space"></view>
+<view class="bottom-bar">
+  <button class="btn btn-primary" disabled="{{submitting}}" bindtap="submit">生成菜单（已选 {{selectedCount}} 道）</button>
+</view>

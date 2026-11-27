@@ -1,0 +1,37 @@
+<view wx:if="{{loadError}}" class="error-box">
+  <view>{{loadError}}</view>
+  <button class="btn btn-ghost" bindtap="reload">重试</button>
+</view>
+
+<view wx:if="{{!loaded}}">
+  <view wx:for="{{4}}" wx:key="*this" class="sk-row">
+    <view class="sk sk-cover"></view>
+    <view class="sk-lines">
+      <view class="sk sk-line mid"></view>
+      <view class="sk sk-line short"></view>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{loaded && !loadError && !list.length}}" class="empty">
+  <view>这位作者目前没有公开的菜谱</view>
+</view>
+
+<view class="list">
+  <view wx:for="{{list}}" wx:key="id" class="item" data-id="{{item.id}}" bindtap="openDetail">
+    <view class="item-cover">
+      <image wx:if="{{item.coverUrl}}" class="cover" src="{{item.coverThumb}}" mode="aspectFill" lazy-load />
+      <view wx:else class="cover cover-placeholder" style="{{item.coverStyle}}">{{item.initial}}</view>
+    </view>
+    <view class="item-body">
+      <view class="item-name">{{item.name}}</view>
+      <view wx:if="{{item.summary}}" class="tiny">{{item.summary}}</view>
+      <view class="item-foot">
+        <text class="item-tag">{{item.category}}</text>
+        <text class="tiny">{{item.forkCount}} 收录 · {{item.favoriteCount}} 收藏</text>
+      </view>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{list.length && !hasMore}}" class="end tiny">没有更多了</view>

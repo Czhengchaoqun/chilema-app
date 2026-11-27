@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "今儿吃了嘛",
+  "usingComponents": {},
+  "enablePullDownRefresh": true,
+  "navigationBarBackgroundColor": "#F78A56",
+  "navigationBarTextStyle": "white"
+}

@@ -1,0 +1,71 @@
+package com.zheng.recipe.dto;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import lombok.Data;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * @className RecipeVO
+ * @description 菜谱详情出参
+ * @author zhengchaoqun
+ * @date 2026/11/27 14:11
+ */
+@Data
+public class RecipeVO {
+
+    private Long id;
+
+    private String name;
+
+    private String coverUrl;
+
+    private String category;
+
+    private List<IngredientDTO> ingredients;
+
+    private List<StepDTO> steps;
+
+    /** 食材种数和步骤数。列表接口不返回食材、步骤的具体内容，只给这两个数用于展示摘要 */
+    private int ingredientCount;
+
+    private int stepCount;
+
+    private String remark;
+
+    /** 是否已公开到广场 */
+    private boolean publicFlag;
+
+    /** 被别人复制到自己菜谱的次数 */
+    private int forkCount;
+
+    /** 被收藏的次数 */
+    private int favoriteCount;
+
+    /** 当前用户是否已收藏 */
+    private boolean favorited;
+
+    /** 公开审核状态：0-正常 1-待人工审核 2-已被下架 */
+    private int auditStatus;
+
+    private String auditRemark;
+
+    /** 作者昵称、头像，查看别人的菜谱时展示 */
+    private Long authorId;
+
+    private String authorName;
+
+    private String authorAvatar;
+
+    /** 复制自别人的菜谱时，来源菜谱 ID 和原作者昵称 */
+    private Long sourceRecipeId;
+
+    private String sourceAuthor;
+
+    /** 是否是当前用户自己的菜谱，决定小程序是否展示编辑入口 */
+    private boolean mine;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    private LocalDateTime updateTime;
+}

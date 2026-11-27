@@ -1,0 +1,24 @@
+# 后端：构建产物、本地数据库、本地上传的图片
+chilema-backend/*/target/
+chilema-backend/chilema-server/data/
+chilema-backend/chilema-server/uploads/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 小程序本地私有配置：开发者工具的个人设置，以及写有真实服务器地址的本地配置
+chilema-miniprogram/project.private.config.json
+chilema-miniprogram/utils/config.local.js
+
+# 头像素材只保留最终采用的面碗那一版，其余草稿留在本地
+brand/avatar-*.png
+brand/cand-*.png
+brand/candidates.png
+brand/bowl-compare.png
+
+.DS_Store
+
+# 启动脚本产生的日志
+logs/

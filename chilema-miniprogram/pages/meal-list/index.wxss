@@ -1,0 +1,50 @@
+.meal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20rpx;
+  margin-bottom: 8rpx;
+}
+.meal-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status {
+  flex-shrink: 0;
+  padding: 2rpx 16rpx;
+  border-radius: 8rpx;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 22rpx;
+}
+.status.open {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+.meal-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 20rpx;
+}
+.count {
+  font-size: 24rpx;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+/* tab 页自带底部导航栏，这里不需要再留安全区 */
+.create-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 20rpx 24rpx;
+  background: linear-gradient(to top, var(--bg) 70%, rgba(247, 244, 240, 0));
+}
+
+.sk-gap {
+  margin-top: 20rpx;
+}

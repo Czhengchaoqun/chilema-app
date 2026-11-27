@@ -1,0 +1,164 @@
+package com.zheng.recipe.service;
+
+import com.anthropic.client.AnthropicClient;
+import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.anthropic.errors.AnthropicException;
+import com.anthropic.models.messages.Base64ImageSource;
+import com.anthropic.models.messages.ContentBlockParam;
+import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.StopReason;
+import com.anthropic.models.messages.StructuredMessage;
+import com.anthropic.models.messages.StructuredMessageCreateParams;
+import com.zheng.recipe.common.BizException;
+import com.zheng.recipe.config.AppProperties;
+import com.zheng.recipe.dto.RecipeDraft;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * @className RecipeRecognizeService
+ * @description 调用 Claude 把粘贴的文字或菜谱截图识别成结构化菜谱草稿
+ * @author zhengchaoqun
+ * @date 2026/11/27 14:11
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class RecipeRecognizeService {
+
+    /** Claude 单张图片 base64 前的大小上限约 5MB，留一点余量 */
+    private static final long MAX_IMAGE_BYTES = 4L * 1024 * 1024;
+
+    private static final String SYSTEM_PROMPT = "你是菜谱小程序的录入助手。用户会给你一段从别处复制的菜谱文字，或一张菜谱截图/照片。"
+            + "请把其中的菜谱整理成结构化数据，供用户在表单里确认后保存。\n"
+            + "要求：\n"
+            + "- 忠于原文，不要编造原文没有的食材、用量或步骤；原文没写用量就留空字符串。\n"
+            + "- 去掉广告、点赞关注、作者寒暄等与做菜无关的内容。\n"
+            + "- 步骤按顺序拆分，每步一条，不要带\"1.\"\"第一步\"这类序号。\n"
+            + "- 如果内容里有多道菜，只整理第一道。\n"
+            + "- 如果内容根本不是菜谱，name 返回空字符串，其余字段返回空。";
+
+    private final AppProperties appProperties;
+
+    private volatile AnthropicClient client;
+
+    public RecipeDraft recognizeText(String text) {
+        return recognize(Collections.singletonList(ContentBlockParam.ofText("请整理下面这段菜谱文字：\n\n" + text)));
+    }
+
+    public RecipeDraft recognizeImage(MultipartFile file) {
+        // 1. 校验图片：非空、大小不超限、格式受支持
+        if (file == null || file.isEmpty()) {
+            throw new BizException("请选择图片");
+        }
+        if (file.getSize() > MAX_IMAGE_BYTES) {
+            throw new BizException("图片太大了，请选择 4MB 以内的图片");
+        }
+        String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
+        ext = ext == null ? "" : ext.toLowerCase(Locale.ROOT);
+        Base64ImageSource.MediaType mediaType;
+        switch (ext) {
+            case "jpg":
+            case "jpeg":
+                mediaType = Base64ImageSource.MediaType.IMAGE_JPEG;
+                break;
+            case "png":
+                mediaType = Base64ImageSource.MediaType.IMAGE_PNG;
+                break;
+            case "gif":
+                mediaType = Base64ImageSource.MediaType.IMAGE_GIF;
+                break;
+            case "webp":
+                mediaType = Base64ImageSource.MediaType.IMAGE_WEBP;
+                break;
+            default:
+                throw new BizException("只支持 jpg / png / gif / webp 图片");
+        }
+
+        // 2. 转成 base64 图片块，图片放在文字指令之前
+        String base64;
+        try {
+            base64 = Base64.getEncoder().encodeToString(file.getBytes());
+        } catch (IOException e) {
+            throw new BizException("图片读取失败，请重试");
+        }
+        List<ContentBlockParam> blocks = Arrays.asList(
+                ContentBlockParam.ofImage(Base64ImageSource.builder().mediaType(mediaType).data(base64).build()),
+                ContentBlockParam.ofText("请整理这张图片里的菜谱。"));
+        return recognize(blocks);
+    }
+
+    private RecipeDraft recognize(List<ContentBlockParam> userContent) {
+        // 1. 未配置 API Key 时直接提示，不影响手动录入
+        AppProperties.Ai ai = appProperties.getAi();
+        if (!StringUtils.hasText(ai.getApiKey())) {
+            throw new BizException("智能识别服务尚未配置，请先手动录入");
+        }
+
+        // 2. 调用 Claude，使用结构化输出直接得到 RecipeDraft，避免自己解析 JSON
+        StructuredMessageCreateParams<RecipeDraft> params = MessageCreateParams.builder()
+                .model(ai.getModel())
+                .maxTokens(16000L)
+                .outputConfig(RecipeDraft.class)
+                .system(SYSTEM_PROMPT)
+                .addUserMessageOfContentBlockParams(userContent)
+                .build();
+        StructuredMessage<RecipeDraft> message;
+        try {
+            message = getClient().messages().create(params);
+        } catch (AnthropicException e) {
+            log.error("调用 Claude 识别菜谱失败", e);
+            throw new BizException("识别失败，请稍后重试或手动录入");
+        }
+
+        // 3. 被拒答或输出被截断时，结构化内容不可信，按失败处理
+        StopReason stopReason = message.stopReason().orElse(null);
+        if (StopReason.REFUSAL.equals(stopReason) || StopReason.MAX_TOKENS.equals(stopReason)) {
+            log.warn("Claude 识别菜谱未正常结束, stopReason={}", stopReason);
+            throw new BizException("识别失败，请稍后重试或手动录入");
+        }
+
+        // 4. 取出草稿；菜名为空表示内容不是菜谱
+        RecipeDraft draft = message.content().stream()
+                .filter(block -> block.text().isPresent())
+                .map(block -> block.text().get().text())
+                .findFirst()
+                .orElse(null);
+        if (draft == null || !StringUtils.hasText(draft.getName())) {
+            throw new BizException("没有识别出菜谱内容，换一段文字或图片试试");
+        }
+        return draft;
+    }
+
+    private AnthropicClient getClient() {
+        // 懒加载：没配 API Key 的环境不需要创建客户端
+        if (client == null) {
+            synchronized (this) {
+                if (client == null) {
+                    AppProperties.Ai ai = appProperties.getAi();
+                    AnthropicOkHttpClient.Builder builder = AnthropicOkHttpClient.builder()
+                            .apiKey(ai.getApiKey())
+                            // 小程序 wx.request 默认 60 秒超时，这里留出余量并关闭重试，避免用户端先超时
+                            .timeout(Duration.ofSeconds(50))
+                            .maxRetries(0);
+                    if (StringUtils.hasText(ai.getBaseUrl())) {
+                        builder.baseUrl(ai.getBaseUrl());
+                    }
+                    client = builder.build();
+                }
+            }
+        }
+        return client;
+    }
+}

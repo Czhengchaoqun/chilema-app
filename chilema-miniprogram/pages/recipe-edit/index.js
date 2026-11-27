@@ -1,0 +1,271 @@
+const { request, upload, chooseImage, toast, TIMEOUT_SLOW } = require('../../utils/request')
+
+// 新菜谱写到一半退出时自动存到本地，下次进来可以接着写
+const DRAFT_KEY = 'recipe_draft'
+
+const PRESET_CATEGORIES = ['荤菜', '素菜', '汤羹', '主食', '凉菜', '甜品', '饮品', '其他']
+
+function emptyForm() {
+  return { id: null, name: '', coverUrl: '', category: '', ingredients: [], steps: [], remark: '', publicFlag: false }
+}
+
+Page({
+  data: {
+    form: emptyForm(),
+    categories: PRESET_CATEGORIES,
+    // 是否展开食材、步骤、备注。快速添加时默认收起，只需要菜名
+    showMore: false,
+    showPaste: false,
+    pasteText: '',
+    saving: false
+  },
+
+  onLoad(options) {
+    if (options.id) {
+      wx.setNavigationBarTitle({ title: '编辑菜谱' })
+      request({ url: '/api/recipe/' + options.id })
+        .then((r) => this.setData({
+          form: {
+            id: r.id,
+            name: r.name,
+            coverUrl: r.coverUrl || '',
+            category: r.category,
+            ingredients: r.ingredients,
+            steps: r.steps.map((s) => ({ text: s.text || '', imageUrl: s.imageUrl || '' })),
+            remark: r.remark || '',
+            publicFlag: r.publicFlag
+          },
+          showMore: true
+        }))
+        .catch((e) => toast(e.message))
+      return
+    }
+    // 新增时如果有上次没写完的草稿，先问要不要接着写；选了"接着写"就不再走各种录入方式的初始动作
+    this.isNew = true
+    const draft = wx.getStorageSync(DRAFT_KEY)
+    if (draft && draft.name) {
+      wx.showModal({
+        title: '接着上次的写？',
+        content: `上次有一道"${draft.name}"没写完。`,
+        confirmText: '接着写',
+        cancelText: '不要了',
+        success: (res) => {
+          if (res.confirm) {
+            this.setData({ form: { ...emptyForm(), ...draft, id: null }, showMore: true })
+          } else {
+            wx.removeStorageSync(DRAFT_KEY)
+            this.startMode(options.mode)
+          }
+        }
+      })
+      return
+    }
+    this.startMode(options.mode)
+  },
+
+  // 页面被关掉或切到后台时存草稿。只存新增的、填了菜名且还没保存成功的内容
+  onUnload() {
+    this.saveDraft()
+  },
+
+  onHide() {
+    this.saveDraft()
+  },
+
+  saveDraft() {
+    if (!this.isNew || this.saved) return
+    const form = this.data.form
+    if (form.name.trim()) {
+      wx.setStorageSync(DRAFT_KEY, form)
+    }
+  },
+
+  // 按入口选择的录入方式做初始动作
+  startMode(mode) {
+    if (mode === 'full') {
+      this.setData({ showMore: true })
+      this.addIngredient()
+      this.addStep()
+    } else if (mode === 'text') {
+      this.setData({ showPaste: true })
+    } else if (mode === 'image') {
+      this.recognizeImage()
+    }
+  },
+
+  // ---------- 基本信息 ----------
+
+  onField(e) {
+    this.setData({ ['form.' + e.currentTarget.dataset.field]: e.detail.value })
+  },
+
+  onCategory(e) {
+    const name = e.currentTarget.dataset.name
+    this.setData({ 'form.category': this.data.form.category === name ? '' : name })
+  },
+
+  chooseCover() {
+    chooseImage().then((path) => {
+      if (!path) return
+      wx.showLoading({ title: '上传中' })
+      upload(path)
+        .then((url) => this.setData({ 'form.coverUrl': url }))
+        .catch((e) => toast(e.message))
+        .then(() => wx.hideLoading())
+    })
+  },
+
+  onPublic(e) {
+    this.setData({ 'form.publicFlag': e.detail.value })
+  },
+
+  toggleMore() {
+    this.setData({ showMore: !this.data.showMore })
+  },
+
+  // ---------- 食材 ----------
+
+  addIngredient() {
+    this.setData({ 'form.ingredients': this.data.form.ingredients.concat({ name: '', amount: '' }) })
+  },
+
+  removeIngredient(e) {
+    const list = this.data.form.ingredients.slice()
+    list.splice(e.currentTarget.dataset.index, 1)
+    this.setData({ 'form.ingredients': list })
+  },
+
+  onIngredient(e) {
+    const { index, field } = e.currentTarget.dataset
+    this.setData({ [`form.ingredients[${index}].${field}`]: e.detail.value })
+  },
+
+  // ---------- 步骤 ----------
+
+  addStep() {
+    this.setData({ 'form.steps': this.data.form.steps.concat({ text: '', imageUrl: '' }) })
+  },
+
+  removeStep(e) {
+    const list = this.data.form.steps.slice()
+    list.splice(e.currentTarget.dataset.index, 1)
+    this.setData({ 'form.steps': list })
+  },
+
+  onStep(e) {
+    this.setData({ [`form.steps[${e.currentTarget.dataset.index}].text`]: e.detail.value })
+  },
+
+  chooseStepImage(e) {
+    const index = e.currentTarget.dataset.index
+    chooseImage().then((path) => {
+      if (!path) return
+      wx.showLoading({ title: '上传中' })
+      upload(path)
+        .then((url) => this.setData({ [`form.steps[${index}].imageUrl`]: url }))
+        .catch((err) => toast(err.message))
+        .then(() => wx.hideLoading())
+    })
+  },
+
+  // ---------- 智能识别 ----------
+
+  openPaste() {
+    this.setData({ showPaste: true })
+  },
+
+  closePaste() {
+    this.setData({ showPaste: false })
+  },
+
+  onPasteInput(e) {
+    this.setData({ pasteText: e.detail.value })
+  },
+
+  readClipboard() {
+    wx.getClipboardData({
+      success: (res) => {
+        if (res.data) {
+          this.setData({ pasteText: res.data })
+        } else {
+          toast('剪贴板是空的')
+        }
+      }
+    })
+  },
+
+  recognizeText() {
+    const text = this.data.pasteText.trim()
+    if (!text) {
+      toast('先粘贴一段菜谱文字')
+      return
+    }
+    wx.showLoading({ title: '识别中，约十几秒', mask: true })
+    request({ url: '/api/recipe/recognize/text', method: 'POST', data: { text }, timeout: TIMEOUT_SLOW })
+      .then((draft) => {
+        this.applyDraft(draft)
+        this.setData({ showPaste: false, pasteText: '' })
+      })
+      .catch((e) => toast(e.message))
+      .then(() => wx.hideLoading())
+  },
+
+  recognizeImage() {
+    chooseImage().then((path) => {
+      if (!path) return
+      wx.showLoading({ title: '识别中，约十几秒', mask: true })
+      upload(path, '/api/recipe/recognize/image')
+        .then((draft) => this.applyDraft(draft))
+        .catch((e) => toast(e.message))
+        .then(() => wx.hideLoading())
+    })
+  },
+
+  // 把识别结果回填到表单，由用户检查修改后再保存；已经选好的封面保留
+  applyDraft(draft) {
+    const category = this.data.categories.indexOf(draft.category) >= 0 ? draft.category : '其他'
+    this.setData({
+      'form.name': draft.name || '',
+      'form.category': category,
+      'form.ingredients': (draft.ingredients || []).map((i) => ({ name: i.name || '', amount: i.amount || '' })),
+      'form.steps': (draft.steps || []).map((text) => ({ text, imageUrl: '' })),
+      'form.remark': draft.remark || '',
+      showMore: true
+    })
+    wx.showToast({ title: '已识别，请检查后保存', icon: 'none' })
+  },
+
+  // ---------- 保存 ----------
+
+  save(e) {
+    const again = e.currentTarget.dataset.again === '1'
+    const form = this.data.form
+    if (!form.name.trim()) {
+      toast('请填写菜名')
+      return
+    }
+    if (this.data.saving) return
+    this.setData({ saving: true })
+    request({ url: '/api/recipe', method: 'POST', data: form })
+      .then((saved) => {
+        // 公开的菜谱如果需要人工审核，告诉用户为什么广场上暂时看不到
+        const pending = saved.publicFlag && saved.auditStatus === 1
+        // 保存成功，草稿作废
+        wx.removeStorageSync(DRAFT_KEY)
+        if (again) {
+          // 连续添加：清空表单留在当前页，方便一口气录入多道菜
+          this.setData({ form: emptyForm(), saving: false })
+          wx.showToast({ title: pending ? '已保存，审核通过后会出现在广场' : '已保存，继续添加下一道', icon: 'none' })
+        } else {
+          // 标记已保存，离开页面时就不会再把这份内容存成草稿
+          this.saved = true
+          wx.navigateBack()
+          if (pending) wx.showToast({ title: '已保存，审核通过后会出现在广场', icon: 'none', duration: 3000 })
+        }
+      })
+      .catch((err) => {
+        this.setData({ saving: false })
+        toast(err.message)
+      })
+  }
+})

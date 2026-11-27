@@ -1,0 +1,154 @@
+.hero {
+  width: 100%;
+  height: 480rpx;
+  display: block;
+}
+.name {
+  font-size: 40rpx;
+  font-weight: 700;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+.tag {
+  padding: 2rpx 16rpx;
+  border-radius: 8rpx;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 22rpx;
+}
+.remark {
+  margin-top: 20rpx;
+  white-space: pre-wrap;
+}
+.ingredient {
+  display: flex;
+  justify-content: space-between;
+  padding: 18rpx 0;
+  border-bottom: 2rpx solid var(--line);
+}
+.ingredient:last-child {
+  border-bottom: none;
+}
+.step {
+  display: flex;
+  gap: 20rpx;
+  margin-bottom: 32rpx;
+}
+.step:last-child {
+  margin-bottom: 0;
+}
+.step-no {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  text-align: center;
+  line-height: 48rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.step-body {
+  flex: 1;
+  min-width: 0;
+}
+.step-text {
+  white-space: pre-wrap;
+}
+.step-image {
+  width: 100%;
+  margin-top: 16rpx;
+  border-radius: 16rpx;
+  display: block;
+}
+
+.tag-public {
+  background: #E8F5EC;
+  color: #2E8B57;
+}
+.tag-private {
+  background: var(--bg);
+  color: var(--text-2);
+}
+.author {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 24rpx;
+}
+.author-avatar {
+  width: 56rpx;
+  height: 56rpx;
+  font-size: 26rpx;
+}
+.author-img {
+  width: 100%;
+  height: 100%;
+}
+.source {
+  margin-top: 16rpx;
+}
+
+.tag-down {
+  background: #FDECEC;
+  color: #D64545;
+}
+.down-reason {
+  margin-top: 20rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 12rpx;
+  background: #FDECEC;
+  color: #D64545;
+  font-size: 24rpx;
+}
+.report {
+  padding: 12rpx 0 0;
+  text-align: center;
+  font-size: 24rpx;
+  color: var(--text-3);
+}
+
+/* 转发是次要操作，窄一些，把宽度让给主按钮 */
+.bottom-bar .share-btn {
+  flex: 0 0 160rpx;
+}
+
+.sk-hero {
+  width: 100%;
+  height: 480rpx;
+  border-radius: 0;
+}
+.sk-title {
+  height: 44rpx;
+}
+.sk-gap {
+  margin-top: 20rpx;
+}
+
+.author {
+  flex-wrap: wrap;
+}
+.author-more {
+  flex-basis: 100%;
+  font-size: 24rpx;
+  color: var(--primary);
+}
+.steps-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+.steps-title {
+  margin-bottom: 0;
+}
+.cook-entry {
+  padding: 8rpx 0 8rpx 24rpx;
+  color: var(--primary);
+  font-size: 26rpx;
+}
