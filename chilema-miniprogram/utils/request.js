@@ -10,17 +10,42 @@ const TIMEOUT_SLOW = 70000
 function failMessage(err) {
   console.error('请求失败', err)
   const msg = (err && err.errMsg) || ''
-  if (msg.indexOf('timeout') >= 0) return '服务器没有响应，请检查网络后重试'
-  if (msg.indexOf('domain') >= 0) return '这个地址不在小程序的合法域名里。真机调试请打开右上角「···」里的开发调试'
-  return '连接不上服务器，请检查网络'
+  let text = '连接不上服务器，请检查网络'
+  if (msg.indexOf('timeout') >= 0) text = '服务器没有响应，请检查网络后重试'
+  if (msg.indexOf('domain') >= 0) text = '这个地址不在小程序的合法域名里。真机调试请打开右上角「···」里的开发调试'
+  return text + debugInfo(msg || '无')
 }
+
+// 开发阶段（后端地址还不是 https 域名）把实际请求的地址和原始原因也显示出来，
+// 这样在手机上截个图就能看出问题在哪。正式上线换成 https 域名后，用户只会看到前面那句提示
+function debugInfo(detail) {
+  return baseUrl.indexOf('https://') === 0 ? '' : `（调试信息：${baseUrl}，${detail}）`
+}
+
+// 请求发出去了、也收到了回应，但回应不是后端正常返回的内容。
+// 典型情况是后端服务没启动，前面的网关回了一个 502 错误页；这时 res.data 是一段网页而不是接口数据
+function checkResponse(res) {
+  if (res.statusCode === 413) throw new Error('图片太大了，请换一张小一点的')
+  if (res.statusCode >= 500) throw new Error('服务器暂时不可用，请稍后再试' + debugInfo('HTTP ' + res.statusCode))
+}
+
 const CODE_UNAUTHORIZED = 401
+// 登录失败后，这段时间内不再发起新的登录，直接沿用上次的失败原因。
+// 后端出问题时，页面上的多个请求和用户的连续重试都会触发登录，不加限制会在几秒内发出十几次，给已经有问题的后端雪上加霜
+const LOGIN_COOLDOWN = 5000
 
 let loginPromise = null
+let lastLoginFailure = null
 
 // 登录：wx.login 拿 code 换后端 token。并发调用共用同一个 Promise，避免重复登录
 function login() {
+  // 1. 已经有一次登录在进行中，共用它的结果
   if (loginPromise) return loginPromise
+  // 2. 刚刚才失败过，冷却期内不再重试
+  if (lastLoginFailure && Date.now() - lastLoginFailure.time < LOGIN_COOLDOWN) {
+    return Promise.reject(lastLoginFailure.error)
+  }
+  // 3. 发起登录
   loginPromise = new Promise((resolve, reject) => {
     const doLogin = (code) => {
       wx.request({
@@ -29,6 +54,12 @@ function login() {
         timeout: TIMEOUT,
         data: { code, mockUser },
         success: (res) => {
+          try {
+            checkResponse(res)
+          } catch (e) {
+            reject(e)
+            return
+          }
           const body = res.data || {}
           if (body.code === CODE_OK) {
             wx.setStorageSync('token', body.data.token)
@@ -49,8 +80,14 @@ function login() {
       fail: () => doLogin('')
     })
   })
-  const clear = () => { loginPromise = null }
-  loginPromise.then(clear, clear)
+  // 4. 结束后清掉进行中的标记；失败的话记下时间和原因，供冷却期内直接返回
+  loginPromise.then(() => {
+    loginPromise = null
+    lastLoginFailure = null
+  }, (error) => {
+    loginPromise = null
+    lastLoginFailure = { time: Date.now(), error }
+  })
   return loginPromise
 }
 
@@ -78,6 +115,7 @@ function request(options, retried) {
       header: { Authorization: wx.getStorageSync('token') },
       success: (res) => {
         try {
+          checkResponse(res)
           resolve(handleBody(res.data, () => request(options, true), retried))
         } catch (e) {
           reject(e)
@@ -100,6 +138,7 @@ function upload(filePath, url, retried) {
       header: { Authorization: wx.getStorageSync('token') },
       success: (res) => {
         try {
+          checkResponse(res)
           // uploadFile 返回的 data 是字符串，需要自己解析
           resolve(handleBody(JSON.parse(res.data), () => upload(filePath, url, true), retried))
         } catch (e) {

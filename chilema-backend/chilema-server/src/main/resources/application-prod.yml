@@ -1,7 +1,9 @@
 # 生产环境：java -jar chilema-server.jar --spring.profiles.active=prod
 spring:
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB:recipe}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false
+    # allowPublicKeyRetrieval=true 不能去掉：MySQL 8 默认的登录方式在不走 SSL 时，需要先取公钥来加密密码。
+    # 少了它，MySQL 每次重启后服务都会连不上数据库（报 Public Key Retrieval is not allowed）
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB:recipe}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:root}
     password: ${MYSQL_PASSWORD:}
 
