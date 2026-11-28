@@ -122,6 +122,9 @@ td.actions .btn { margin: 0 6px 6px 0; }
 .recipe-detail .steps li { margin-bottom: 10px; white-space: pre-wrap; word-break: break-word; }
 .recipe-detail .steps .photo { margin-top: 6px; }
 .recipe-detail .pre { white-space: pre-wrap; word-break: break-word; }
+.recipe-detail .untouched { margin-top: 8px; }
+.recipe-detail .owner-tag { margin-left: 6px; }
+.modal .empty { padding: 20px 0; }
 .modal .foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 .perm-group { margin-bottom: 12px; }
 .perm-group .title { color: var(--text-2); margin-bottom: 6px; }

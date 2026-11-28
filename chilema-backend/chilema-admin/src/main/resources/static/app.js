@@ -608,18 +608,55 @@
   };
 
   // ---------------- 饭局 ----------------
+  // 点菜清单弹窗：先看每道菜被点了几份、谁点的，再看每个人点了什么和口味备注
+  function openMealDetail(id) {
+    api('GET', '/meals/' + id).then(function (m) {
+      var ordered = m.dishes.filter(function (d) { return d.totalQuantity > 0; });
+      var untouched = m.dishes.filter(function (d) { return d.totalQuantity === 0; });
+      var info = [
+        ['状态', tag(MEAL[m.status])],
+        ['发起人', m.ownerName + '（ID ' + m.ownerId + '）'],
+        m.mealTime ? ['用餐时间', m.mealTime] : null,
+        m.remark ? ['说明', m.remark] : null,
+        ['创建时间', m.createTime],
+        ['合计', m.members.length + ' 人参与，菜单 ' + m.dishes.length + ' 道，点了 ' + ordered.length + ' 道共 ' + m.totalCount + ' 份']
+      ].filter(function (row) { return row; });
+      var body = h('div', { class: 'recipe-detail' },
+        h('h3', {}, '饭局信息'),
+        h('dl', { class: 'kv' }, info.map(function (row) { return [h('dt', {}, row[0]), h('dd', {}, row[1])]; })),
+        h('h3', {}, '按菜品（' + ordered.length + ' 道被点）'),
+        table(['菜品', ['份数', 'num'], '谁点的'], ordered.map(function (d) {
+          return h('tr', {},
+            h('td', {}, h('strong', {}, d.name), ' ', h('span', { class: 'tag' }, d.category)),
+            h('td', { class: 'num' }, d.totalQuantity),
+            h('td', {}, d.orderers.map(function (o) { return o.nickname + ' ×' + o.quantity; }).join('、')));
+        }), '还没有人点菜'),
+        untouched.length ? h('div', { class: 'muted small untouched' }, '菜单里没人点的：' + untouched.map(function (d) { return d.name; }).join('、')) : null,
+        h('h3', {}, '按人（' + m.members.length + ' 人）'),
+        table(['参与人', '点了什么', ['份数', 'num'], '口味备注', '加入时间'], m.members.map(function (u) {
+          return h('tr', {},
+            h('td', {}, u.nickname, u.owner ? h('span', { class: 'tag orange owner-tag' }, '发起人') : null, h('div', { class: 'muted small' }, 'ID ' + u.userId)),
+            h('td', {}, u.dishes.length ? u.dishes.map(function (d) { return d.name + ' ×' + d.quantity; }).join('、') : h('span', { class: 'muted' }, '还没点')),
+            h('td', { class: 'num' }, u.itemCount),
+            h('td', {}, u.remark || h('span', { class: 'muted' }, '无')),
+            h('td', { class: 'muted' }, u.joinTime));
+        }), '没有参与人'));
+      openView(m.title + ' · 点菜清单', body);
+    }).catch(function (e) { toast(e.message); });
+  }
   PAGES.meals = function (box) {
     var toolbar = h('div', { class: 'toolbar' },
       select('meals', [['', '全部状态'], ['OPEN', '点菜中'], ['CLOSED', '已结束'], ['DISSOLVED', '已解散']]),
       h('span', { class: 'muted' }, '饭局是用户之间的私下活动，这里只供查看。'), h('div', { class: 'grow' }), search('meals', '按饭局名称搜索'));
     showList(box, toolbar, api('GET', '/meals' + query({ status: state.filters.meals, keyword: state.keyword.meals })), function (list) {
-      return table(['饭局', '发起人', ['参与人数', 'num'], ['已点份数', 'num'], '状态', '创建时间'], list.map(function (m) {
+      return table(['饭局', '发起人', ['参与人数', 'num'], ['已点份数', 'num'], '状态', '创建时间', '操作'], list.map(function (m) {
         return h('tr', {},
           h('td', {}, h('strong', {}, m.title), m.mealTime ? h('div', { class: 'muted small' }, m.mealTime) : null, m.remark ? h('div', { class: 'muted small' }, m.remark) : null),
           h('td', {}, m.ownerName, h('div', { class: 'muted small' }, 'ID ' + m.ownerId)),
           h('td', { class: 'num' }, m.memberCount), h('td', { class: 'num' }, m.totalCount),
           h('td', {}, tag(MEAL[m.status])),
-          h('td', { class: 'muted' }, m.createTime));
+          h('td', { class: 'muted' }, m.createTime),
+          h('td', { class: 'actions' }, h('button', { class: 'btn small', onclick: function () { openMealDetail(m.id); } }, '点菜清单')));
       }), '没有饭局');
     });
   };

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zheng.recipe.admin.config.AdminProperties;
 import com.zheng.recipe.admin.dto.AdminDashboardVO;
 import com.zheng.recipe.admin.dto.AdminImageVO;
+import com.zheng.recipe.admin.dto.AdminMealDetailVO;
 import com.zheng.recipe.admin.dto.AdminMealVO;
 import com.zheng.recipe.admin.dto.AdminRecipeVO;
 import com.zheng.recipe.admin.dto.AdminReportVO;
@@ -17,6 +18,7 @@ import com.zheng.recipe.entity.ImageCheck;
 import com.zheng.recipe.entity.Meal;
 import com.zheng.recipe.entity.MealMember;
 import com.zheng.recipe.entity.MealOrderItem;
+import com.zheng.recipe.entity.MealRecipe;
 import com.zheng.recipe.entity.Recipe;
 import com.zheng.recipe.entity.Report;
 import com.zheng.recipe.entity.User;
@@ -24,6 +26,7 @@ import com.zheng.recipe.mapper.ImageCheckMapper;
 import com.zheng.recipe.mapper.MealMapper;
 import com.zheng.recipe.mapper.MealMemberMapper;
 import com.zheng.recipe.mapper.MealOrderItemMapper;
+import com.zheng.recipe.mapper.MealRecipeMapper;
 import com.zheng.recipe.mapper.RecipeMapper;
 import com.zheng.recipe.mapper.ReportMapper;
 import com.zheng.recipe.mapper.UserMapper;
@@ -40,6 +43,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -82,6 +86,8 @@ public class ContentAdminService {
     private final MealMemberMapper mealMemberMapper;
 
     private final MealOrderItemMapper mealOrderItemMapper;
+
+    private final MealRecipeMapper mealRecipeMapper;
 
     private final AdminProperties adminProperties;
 
@@ -329,6 +335,111 @@ public class ContentAdminService {
             list.add(vo);
         }
         return new PageVO<>(total, list);
+    }
+
+    /**
+     * 一个饭局的点菜清单：每道菜被谁点了几份、每个参与人点了什么。统计口径和小程序点菜页一致
+     */
+    public AdminMealDetailVO mealDetail(Long id) {
+        // 1. 查饭局
+        Meal meal = mealMapper.selectById(id);
+        if (meal == null) {
+            throw new BizException("饭局不存在");
+        }
+
+        // 2. 查菜单。主人已经删掉的菜谱查不出来（逻辑删除），清单里不再展示
+        List<Long> recipeIds = mealRecipeMapper.selectList(
+                        Wrappers.<MealRecipe>lambdaQuery().eq(MealRecipe::getMealId, id))
+                .stream().map(MealRecipe::getRecipeId).collect(Collectors.toList());
+        List<Recipe> recipes = recipeIds.isEmpty() ? Collections.<Recipe>emptyList()
+                : recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
+                .in(Recipe::getId, recipeIds)
+                .orderByAsc(Recipe::getCategory)
+                .orderByAsc(Recipe::getId));
+        Map<Long, Recipe> recipeMap = recipes.stream().collect(Collectors.toMap(Recipe::getId, Function.identity()));
+
+        // 3. 查参与人及其用户信息
+        List<MealMember> members = mealMemberMapper.selectList(Wrappers.<MealMember>lambdaQuery()
+                .eq(MealMember::getMealId, id)
+                .orderByAsc(MealMember::getId));
+        Set<Long> userIds = members.stream().map(MealMember::getUserId).collect(Collectors.toSet());
+        userIds.add(meal.getOwnerId());
+        Map<Long, User> userMap = userMap(userIds);
+
+        // 4. 查点菜记录，剔除菜谱已被删除的，保证"按菜品"和"按人"两边的份数对得上
+        List<MealOrderItem> items = mealOrderItemMapper.selectList(Wrappers.<MealOrderItem>lambdaQuery()
+                        .eq(MealOrderItem::getMealId, id)
+                        .orderByAsc(MealOrderItem::getId))
+                .stream().filter(i -> recipeMap.containsKey(i.getRecipeId())).collect(Collectors.toList());
+
+        // 5. 按菜品汇总：每道菜被谁点了几份
+        Map<Long, List<MealOrderItem>> itemsByRecipe = items.stream()
+                .collect(Collectors.groupingBy(MealOrderItem::getRecipeId));
+        List<AdminMealDetailVO.Dish> dishes = new ArrayList<>();
+        for (Recipe recipe : recipes) {
+            AdminMealDetailVO.Dish dish = new AdminMealDetailVO.Dish();
+            dish.setRecipeId(recipe.getId());
+            dish.setName(recipe.getName());
+            dish.setCategory(recipe.getCategory());
+            List<AdminMealDetailVO.Orderer> orderers = new ArrayList<>();
+            int total = 0;
+            for (MealOrderItem item : itemsByRecipe.getOrDefault(recipe.getId(), Collections.<MealOrderItem>emptyList())) {
+                User user = userMap.get(item.getUserId());
+                AdminMealDetailVO.Orderer orderer = new AdminMealDetailVO.Orderer();
+                orderer.setUserId(item.getUserId());
+                orderer.setNickname(user == null ? "" : user.getNickname());
+                orderer.setQuantity(item.getQuantity());
+                orderers.add(orderer);
+                total += item.getQuantity();
+            }
+            dish.setOrderers(orderers);
+            dish.setTotalQuantity(total);
+            dishes.add(dish);
+        }
+        // 被点得多的排前面，没人点的自然落到最后；份数相同的保持菜单原来的顺序
+        dishes.sort((a, b) -> b.getTotalQuantity() - a.getTotalQuantity());
+
+        // 6. 按人汇总：每个人点了哪些菜、口味备注
+        Map<Long, List<MealOrderItem>> itemsByUser = items.stream()
+                .collect(Collectors.groupingBy(MealOrderItem::getUserId));
+        List<AdminMealDetailVO.Member> memberVOs = new ArrayList<>();
+        for (MealMember member : members) {
+            User user = userMap.get(member.getUserId());
+            AdminMealDetailVO.Member memberVO = new AdminMealDetailVO.Member();
+            memberVO.setUserId(member.getUserId());
+            memberVO.setNickname(user == null ? "" : user.getNickname());
+            memberVO.setOwner(member.getUserId().equals(meal.getOwnerId()));
+            memberVO.setRemark(member.getRemark());
+            memberVO.setJoinTime(member.getJoinTime());
+            List<AdminMealDetailVO.MemberDish> memberDishes = new ArrayList<>();
+            int count = 0;
+            for (MealOrderItem item : itemsByUser.getOrDefault(member.getUserId(), Collections.<MealOrderItem>emptyList())) {
+                AdminMealDetailVO.MemberDish memberDish = new AdminMealDetailVO.MemberDish();
+                memberDish.setName(recipeMap.get(item.getRecipeId()).getName());
+                memberDish.setQuantity(item.getQuantity());
+                memberDishes.add(memberDish);
+                count += item.getQuantity();
+            }
+            memberVO.setDishes(memberDishes);
+            memberVO.setItemCount(count);
+            memberVOs.add(memberVO);
+        }
+
+        // 7. 组装
+        User owner = userMap.get(meal.getOwnerId());
+        AdminMealDetailVO vo = new AdminMealDetailVO();
+        vo.setId(meal.getId());
+        vo.setTitle(meal.getTitle());
+        vo.setMealTime(meal.getMealTime());
+        vo.setRemark(meal.getRemark());
+        vo.setStatus(meal.getStatus());
+        vo.setOwnerId(meal.getOwnerId());
+        vo.setOwnerName(owner == null ? "" : owner.getNickname());
+        vo.setCreateTime(meal.getCreateTime());
+        vo.setTotalCount(items.stream().mapToInt(MealOrderItem::getQuantity).sum());
+        vo.setDishes(dishes);
+        vo.setMembers(memberVOs);
+        return vo;
     }
 
     // ---------------------------------------------------------------- 小程序用户

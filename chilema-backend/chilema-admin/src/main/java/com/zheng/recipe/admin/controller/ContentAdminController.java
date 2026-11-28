@@ -4,6 +4,7 @@ import com.zheng.recipe.admin.config.AdminPermission;
 import com.zheng.recipe.admin.config.RequirePermission;
 import com.zheng.recipe.admin.dto.AdminDashboardVO;
 import com.zheng.recipe.admin.dto.AdminImageVO;
+import com.zheng.recipe.admin.dto.AdminMealDetailVO;
 import com.zheng.recipe.admin.dto.AdminMealVO;
 import com.zheng.recipe.admin.dto.AdminReasonRequest;
 import com.zheng.recipe.admin.dto.AdminRecipeVO;
@@ -112,6 +113,13 @@ public class ContentAdminController {
                                              @RequestParam(required = false) String keyword,
                                              @RequestParam(defaultValue = "1") Integer page) {
         return Result.ok(contentAdminService.listMeals(status, keyword, page));
+    }
+
+    /** 一个饭局的点菜清单 */
+    @GetMapping("/meals/{id}")
+    @RequirePermission(AdminPermission.MEAL)
+    public Result<AdminMealDetailVO> mealDetail(@PathVariable Long id) {
+        return Result.ok(contentAdminService.mealDetail(id));
     }
 
     @GetMapping("/users")
