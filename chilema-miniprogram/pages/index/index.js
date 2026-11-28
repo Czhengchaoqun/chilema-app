@@ -11,6 +11,11 @@ Page({
     list: [],
     categories: [ALL],
     activeCategory: ALL,
+    mealTypes: ['早餐', '午餐', '晚餐'],
+    // 选中的用餐时段，空串表示不限
+    activeMealType: '',
+    // 自己的菜谱里有没有标了用餐时段的，没有就不显示这一行筛选
+    hasMealTypes: false,
     keyword: '',
     // 管理模式：勾选多道菜后批量公开、取消公开、发起点菜或删除
     managing: false,
@@ -45,7 +50,10 @@ Page({
         // 分类标签从已有菜谱里汇总；当前选中的分类如果已经没有菜了，回到"全部"
         const categories = [ALL].concat(Array.from(new Set(all.map((r) => r.category))))
         const activeCategory = categories.indexOf(this.data.activeCategory) >= 0 ? this.data.activeCategory : ALL
-        this.setData({ all, categories, activeCategory, loaded: true, loadError: '' })
+        // 用餐时段同理：筛选行不显示了，选中的时段也要清掉，否则列表会被一个看不见的条件筛空
+        const hasMealTypes = all.some((r) => r.mealTypes.length > 0)
+        const activeMealType = hasMealTypes ? this.data.activeMealType : ''
+        this.setData({ all, categories, activeCategory, hasMealTypes, activeMealType, loaded: true, loadError: '' })
         this.applyFilter()
       })
       .catch((e) => {
@@ -56,10 +64,13 @@ Page({
   },
 
   applyFilter() {
-    const { all, activeCategory, keyword } = this.data
+    const { all, activeCategory, activeMealType, keyword } = this.data
     const kw = keyword.trim()
+    // 关键字在菜名或食材名里出现都算匹配
     const list = all.filter((r) =>
-      (activeCategory === ALL || r.category === activeCategory) && (!kw || r.name.indexOf(kw) >= 0))
+      (activeCategory === ALL || r.category === activeCategory)
+      && (!activeMealType || r.mealTypes.indexOf(activeMealType) >= 0)
+      && (!kw || r.name.indexOf(kw) >= 0 || (r.ingredientNames || '').indexOf(kw) >= 0))
     this.setData({ list, selectedCount: all.filter((r) => r.checked).length })
   },
 
@@ -68,8 +79,20 @@ Page({
     this.applyFilter()
   },
 
+  // 点搜索框里的 × ：清空关键字
+  clearKeyword() {
+    this.setData({ keyword: '' })
+    this.applyFilter()
+  },
+
   onCategory(e) {
     this.setData({ activeCategory: e.currentTarget.dataset.name })
+    this.applyFilter()
+  },
+
+  onMealType(e) {
+    const name = e.currentTarget.dataset.name
+    this.setData({ activeMealType: name === this.data.activeMealType ? '' : name })
     this.applyFilter()
   },
 

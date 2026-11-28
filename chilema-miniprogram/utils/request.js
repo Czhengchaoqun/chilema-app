@@ -95,14 +95,17 @@ function ensureLogin() {
   return wx.getStorageSync('token') ? Promise.resolve() : login()
 }
 
-// 统一处理返回体：成功返回 data；401 时重新登录并重试一次；其余抛出带 message 的错误
+// 统一处理返回体：成功返回 data；401 时重新登录并重试一次；其余抛出带 message 的错误。
+// 错误上带着后端的 code，页面需要区分"内容已不存在"（404）这类情况时可以用
 function handleBody(body, retry, retried) {
   if (body && body.code === CODE_OK) return body.data
   if (body && body.code === CODE_UNAUTHORIZED && !retried) {
     wx.removeStorageSync('token')
     return login().then(() => retry())
   }
-  throw new Error((body && body.message) || '请求失败')
+  const error = new Error((body && body.message) || '请求失败')
+  error.code = body && body.code
+  throw error
 }
 
 function request(options, retried) {
@@ -150,21 +153,26 @@ function upload(filePath, url, retried) {
   }))
 }
 
-// 让用户从相册或相机选一张压缩图，返回本地临时路径；用户取消时返回 null
-function chooseImage() {
+// 让用户从相册或相机选最多 count 张压缩图，返回本地临时路径的数组；用户取消时返回空数组
+function chooseImages(count) {
   return new Promise((resolve) => {
     wx.chooseMedia({
-      count: 1,
+      count,
       mediaType: ['image'],
       sizeType: ['compressed'],
-      success: (res) => resolve(res.tempFiles[0].tempFilePath),
-      fail: () => resolve(null)
+      success: (res) => resolve(res.tempFiles.map((f) => f.tempFilePath)),
+      fail: () => resolve([])
     })
   })
+}
+
+// 只选一张图，返回本地临时路径；用户取消时返回 null
+function chooseImage() {
+  return chooseImages(1).then((paths) => paths[0] || null)
 }
 
 function toast(message) {
   wx.showToast({ title: message || '操作失败', icon: 'none', duration: 2500 })
 }
 
-module.exports = { request, upload, login, ensureLogin, chooseImage, toast, TIMEOUT_SLOW }
+module.exports = { request, upload, login, ensureLogin, chooseImage, chooseImages, toast, TIMEOUT_SLOW }

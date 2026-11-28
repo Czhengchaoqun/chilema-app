@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zheng.recipe.common.BizException;
+import com.zheng.recipe.common.Result;
 import com.zheng.recipe.common.UserContext;
 import com.zheng.recipe.dto.IngredientDTO;
 import com.zheng.recipe.dto.MealCreateRequest;
@@ -57,6 +58,7 @@ public class MealService {
 
     public static final String STATUS_OPEN = "OPEN";
     public static final String STATUS_CLOSED = "CLOSED";
+    public static final String STATUS_DISSOLVED = "DISSOLVED";
 
     private final MealMapper mealMapper;
 
@@ -147,8 +149,10 @@ public class MealService {
         if (mealIds.isEmpty()) {
             return Collections.emptyList();
         }
+        // 按创建时间从新到旧排，已解散的也留在列表里，由小程序标成"已解散"
         List<Meal> meals = mealMapper.selectList(Wrappers.<Meal>lambdaQuery()
                 .in(Meal::getId, mealIds)
+                .orderByDesc(Meal::getCreateTime)
                 .orderByDesc(Meal::getId));
 
         // 2. 批量查出人数、已点份数、发起人昵称，避免逐个饭局查询
@@ -192,14 +196,17 @@ public class MealService {
         // 1. 按分享码找饭局
         Meal meal = mealMapper.selectOne(Wrappers.<Meal>lambdaQuery().eq(Meal::getShareCode, shareCode));
         if (meal == null) {
-            throw new BizException("饭局不存在，可能已被删除");
+            throw new BizException(Result.CODE_NOT_FOUND, "没有找到这个饭局");
         }
 
-        // 2. 首次进入则加入饭局
+        // 2. 首次进入则加入饭局。已解散的饭局不再接受新成员，只有原来的参与人还能进来看当时的记录
         Long joined = mealMemberMapper.selectCount(Wrappers.<MealMember>lambdaQuery()
                 .eq(MealMember::getMealId, meal.getId())
                 .eq(MealMember::getUserId, userId));
         if (joined == 0) {
+            if (STATUS_DISSOLVED.equals(meal.getStatus())) {
+                throw new BizException(Result.CODE_NOT_FOUND, "这个饭局已经被发起人解散了");
+            }
             MealMember member = new MealMember();
             member.setMealId(meal.getId());
             member.setUserId(userId);
@@ -221,7 +228,7 @@ public class MealService {
         // 1. 校验：是参与人、饭局仍在点菜中、这道菜在本次菜单内
         Meal meal = requireMember(mealId, userId);
         if (!STATUS_OPEN.equals(meal.getStatus())) {
-            throw new BizException("点菜已结束，不能再修改了");
+            throw new BizException(STATUS_DISSOLVED.equals(meal.getStatus()) ? "饭局已解散，不能再点菜了" : "点菜已结束，不能再修改了");
         }
         Long inMenu = mealRecipeMapper.selectCount(Wrappers.<MealRecipe>lambdaQuery()
                 .eq(MealRecipe::getMealId, mealId)
@@ -373,14 +380,43 @@ public class MealService {
         if (meal == null || !meal.getOwnerId().equals(UserContext.currentUserId())) {
             throw new BizException("只有发起人可以操作");
         }
+        // 解散是终态，不能再结束或重新开放
+        if (STATUS_DISSOLVED.equals(meal.getStatus())) {
+            throw new BizException("饭局已解散，不能再操作了");
+        }
         // 只更新状态这一列：整行回写会把刚被并发扣减的提醒次数覆盖回去
         mealMapper.update(null, Wrappers.<Meal>lambdaUpdate().eq(Meal::getId, mealId).set(Meal::getStatus, status));
+    }
+
+    /**
+     * 发起人解散饭局：只把状态标记为"已解散"，菜单和点菜记录都保留。解散后不能再点菜、不能重新开放，
+     * 也不再接受新成员；原来的参与人仍能在自己的饭局列表里看到它，管理后台也能查到
+     */
+    public void dissolve(Long mealId) {
+        // 1. 只有发起人可以解散
+        Meal meal = mealMapper.selectById(mealId);
+        if (meal == null) {
+            throw new BizException(Result.CODE_NOT_FOUND, "没有找到这个饭局");
+        }
+        if (!meal.getOwnerId().equals(UserContext.currentUserId())) {
+            throw new BizException("只有发起人可以解散饭局");
+        }
+
+        // 2. 已经解散过的直接当作成功，连点两次不报错
+        if (STATUS_DISSOLVED.equals(meal.getStatus())) {
+            return;
+        }
+
+        // 3. 只更新状态这一列，原因同 changeStatus：整行回写会覆盖并发扣减的提醒次数
+        mealMapper.update(null, Wrappers.<Meal>lambdaUpdate()
+                .eq(Meal::getId, mealId)
+                .set(Meal::getStatus, STATUS_DISSOLVED));
     }
 
     private Meal requireMember(Long mealId, Long userId) {
         Meal meal = mealMapper.selectById(mealId);
         if (meal == null) {
-            throw new BizException("饭局不存在，可能已被删除");
+            throw new BizException(Result.CODE_NOT_FOUND, "没有找到这个饭局");
         }
         Long joined = mealMemberMapper.selectCount(Wrappers.<MealMember>lambdaQuery()
                 .eq(MealMember::getMealId, mealId)

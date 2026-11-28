@@ -2,7 +2,8 @@
   <view class="hero-title">今儿吃了嘛</view>
   <view class="hero-sub">看看大家的拿手菜，喜欢的加到自己的菜谱里</view>
   <view class="search">
-    <input class="search-input" placeholder="搜索菜谱" placeholder-class="search-placeholder" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" />
+    <input class="search-input" placeholder="搜菜名或食材，例如：鸡蛋" placeholder-class="search-placeholder" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" />
+    <view wx:if="{{keyword}}" class="search-clear" bindtap="clearKeyword">×</view>
   </view>
   <view class="quick">
     <view class="quick-item" bindtap="onWrite">
@@ -15,7 +16,7 @@
     </view>
     <view class="quick-item" bindtap="onPick">
       <view class="quick-title">今天吃啥</view>
-      <view class="quick-sub">帮我随机选</view>
+      <view class="quick-sub">帮我挑道{{pickMeal}}</view>
     </view>
   </view>
 </view>
@@ -27,6 +28,10 @@
 <view class="sort">
   <view class="sort-item {{sort === 'new' ? 'active' : ''}}" data-sort="new" bindtap="onSort">最新</view>
   <view class="sort-item {{sort === 'hot' ? 'active' : ''}}" data-sort="hot" bindtap="onSort">最多人收录</view>
+  <!-- 按早餐、午餐、晚餐筛选：点一下选中，再点一下取消 -->
+  <view class="meal-types">
+    <view wx:for="{{mealTypes}}" wx:key="*this" class="meal-type {{item === activeMealType ? 'active' : ''}}" data-name="{{item}}" bindtap="onMealType">{{item}}</view>
+  </view>
 </view>
 
 <view wx:if="{{loadError}}" class="error-box">
@@ -44,7 +49,11 @@
   </view>
 </view>
 
-<view wx:if="{{loaded && !loadError && !list.length}}" class="empty">
+<view wx:if="{{loaded && !loadError && !list.length && filtered}}" class="empty">
+  <view class="empty-title">没有找到符合条件的菜谱</view>
+  <view>换个关键字，或者去掉几个筛选条件试试。</view>
+</view>
+<view wx:if="{{loaded && !loadError && !list.length && !filtered}}" class="empty">
   <view class="empty-title">这里还没有菜谱</view>
   <view>录入菜谱时打开"公开到广场"，</view>
   <view>你的拿手菜就会出现在这里。</view>
@@ -56,6 +65,7 @@
       <image wx:if="{{item.coverUrl}}" class="dish-img" src="{{item.coverThumb}}" mode="aspectFill" lazy-load />
       <view wx:else class="dish-img dish-placeholder" style="{{item.coverStyle}}">{{item.initial}}</view>
       <view class="dish-tag">{{item.category}}</view>
+      <view wx:if="{{item.mealText}}" class="dish-tag dish-meal">{{item.mealText}}</view>
     </view>
     <view class="dish-body">
       <view class="dish-name">{{item.name}}</view>
@@ -73,7 +83,7 @@
 <!-- 今天吃啥 -->
 <view wx:if="{{pick}}" class="pick-mask" bindtap="closePick">
   <view class="pick" catchtap="noop">
-    <view class="tiny">今天就吃</view>
+    <view class="tiny">{{pickByMeal ? '到' + pickMeal + '时间了，就吃' : '今天就吃'}}</view>
     <view class="pick-cover">
       <image wx:if="{{pick.coverUrl}}" class="pick-img" src="{{pick.coverThumb}}" mode="aspectFill" />
       <view wx:else class="pick-img pick-placeholder" style="{{pick.coverStyle}}">{{pick.initial}}</view>
@@ -83,5 +93,6 @@
       <button class="btn btn-plain" bindtap="drawPick">换一个</button>
       <button class="btn btn-primary" bindtap="openPick">看做法</button>
     </view>
+    <view wx:if="{{pickCanByMeal}}" class="pick-switch" bindtap="togglePickByMeal">{{pickByMeal ? '不限早午晚餐，从全部菜里抽' : '只抽适合' + pickMeal + '的'}}</view>
   </view>
 </view>

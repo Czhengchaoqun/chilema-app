@@ -4,7 +4,9 @@ Page({
   data: {
     loaded: false,
     loadError: '',
-    list: []
+    list: [],
+    // 列表里有没有自己发起、还没解散的饭局，有才显示"长按可以解散"的提示
+    canDissolve: false
   },
 
   onShow() {
@@ -17,7 +19,12 @@ Page({
 
   load() {
     return request({ url: '/api/meal/mine' })
-      .then((list) => this.setData({ list, loaded: true, loadError: '' }))
+      .then((list) => this.setData({
+        list,
+        canDissolve: list.some((m) => m.owner && m.status !== 'DISSOLVED'),
+        loaded: true,
+        loadError: ''
+      }))
       .catch((e) => {
         this.setData({ loaded: true, loadError: this.data.list.length ? '' : e.message })
         if (this.data.list.length) toast(e.message)
@@ -26,6 +33,29 @@ Page({
 
   open(e) {
     wx.navigateTo({ url: '/pages/meal-order/index?code=' + e.currentTarget.dataset.code })
+  },
+
+  // 长按自己发起的饭局可以解散；别人发起的、已经解散的没有可做的操作，长按没有反应
+  onLongPress(e) {
+    const meal = this.data.list.filter((m) => m.id === e.currentTarget.dataset.id)[0]
+    if (!meal || !meal.owner || meal.status === 'DISSOLVED') return
+    wx.showModal({
+      title: `解散"${meal.title}"？`,
+      content: meal.totalCount > 0
+        ? `大家已经点了 ${meal.totalCount} 份菜。解散后谁都不能再点菜，也不能重新开放；饭局会留在列表里并标为"已解散"。`
+        : '解散后好友不能再加入和点菜，也不能重新开放；饭局会留在列表里并标为"已解散"。',
+      confirmText: '解散',
+      confirmColor: '#E5484D',
+      success: (res) => {
+        if (!res.confirm) return
+        request({ url: '/api/meal/' + meal.id, method: 'DELETE' })
+          .then(() => {
+            wx.showToast({ title: '已解散', icon: 'none' })
+            this.load()
+          })
+          .catch((err) => toast(err.message))
+      }
+    })
   },
 
   onCreate() {

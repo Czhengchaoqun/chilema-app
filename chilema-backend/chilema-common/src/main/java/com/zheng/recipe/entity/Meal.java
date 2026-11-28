@@ -28,7 +28,7 @@ public class Meal {
 
     private String remark;
 
-    /** OPEN-点菜中 CLOSED-已结束 */
+    /** OPEN-点菜中 CLOSED-已结束 DISSOLVED-已被发起人解散（不能再点菜，也不能重新开放） */
     private String status;
 
     /** 分享码，好友凭它进入饭局，避免用自增 ID 被遍历 */

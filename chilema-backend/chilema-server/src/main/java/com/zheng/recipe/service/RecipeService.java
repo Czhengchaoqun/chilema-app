@@ -33,6 +33,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,9 @@ import static com.zheng.recipe.common.BizConstants.USER_BANNED;
 public class RecipeService {
 
     private static final String DEFAULT_CATEGORY = "其他";
+
+    /** 可选的用餐时段，保存时按这个顺序存 */
+    private static final List<String> MEAL_TYPES = Arrays.asList("早餐", "午餐", "晚餐");
 
     /** 广场每页条数 */
     private static final int PUBLIC_PAGE_SIZE = 20;
@@ -99,11 +103,25 @@ public class RecipeService {
             recipe = getOwnedRecipe(request.getId(), userId);
         }
 
-        // 2. 整理内容：快速录入只有菜名，分类缺省归到"其他"；丢弃空的食材行和步骤行
+        // 2. 整理内容：快速录入只有菜名，分类缺省归到"其他"
         recipe.setName(request.getName().trim());
-        recipe.setCoverUrl(request.getCoverUrl());
         recipe.setCategory(StringUtils.hasText(request.getCategory()) ? request.getCategory().trim() : DEFAULT_CATEGORY);
         recipe.setRemark(request.getRemark());
+        // 2.1 成品图：第一张同时作为封面，列表和分享卡片都用它。没传图片列表时沿用单张封面
+        List<String> images = new ArrayList<>();
+        if (request.getImages() != null) {
+            request.getImages().stream().filter(StringUtils::hasText).forEach(images::add);
+        } else if (StringUtils.hasText(request.getCoverUrl())) {
+            images.add(request.getCoverUrl());
+        }
+        // 图片被删光时封面写空串而不是 null：按主键更新会跳过值为 null 的字段，写 null 的话旧封面去不掉
+        recipe.setCoverUrl(images.isEmpty() ? "" : images.get(0));
+        // 2.2 适合哪一餐：只认早餐、午餐、晚餐，其余忽略；首尾各带一个逗号，方便按单个时段筛选
+        if (request.getMealTypes() != null) {
+            String mealTypes = MEAL_TYPES.stream().filter(request.getMealTypes()::contains).collect(Collectors.joining(","));
+            recipe.setMealTypes(mealTypes.isEmpty() ? "" : "," + mealTypes + ",");
+        }
+        // 2.3 食材和步骤：丢弃空行
         List<IngredientDTO> ingredients = request.getIngredients() == null ? new ArrayList<>()
                 : request.getIngredients().stream()
                 .filter(i -> i != null && StringUtils.hasText(i.getName()))
@@ -115,6 +133,7 @@ public class RecipeService {
         try {
             recipe.setIngredients(objectMapper.writeValueAsString(ingredients));
             recipe.setSteps(objectMapper.writeValueAsString(steps));
+            recipe.setImages(objectMapper.writeValueAsString(images));
         } catch (JsonProcessingException e) {
             throw new BizException("菜谱内容格式不正确");
         }
@@ -278,12 +297,13 @@ public class RecipeService {
         List<Recipe> recipes = recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
                 .eq(Recipe::getUserId, userId)
                 .eq(StringUtils.hasText(category), Recipe::getCategory, category)
-                .like(StringUtils.hasText(keyword), Recipe::getName, keyword)
+                // 关键字匹配菜名或食材
+                .and(StringUtils.hasText(keyword), w -> w.like(Recipe::getName, keyword).or().like(Recipe::getIngredients, keyword))
                 .orderByDesc(Recipe::getUpdateTime));
         return recipes.stream().map(r -> toVO(r, userId, null, false)).collect(Collectors.toList());
     }
 
-    public List<RecipeVO> listPublic(String category, String keyword, String sort, Long authorId, Integer page) {
+    public List<RecipeVO> listPublic(String category, String keyword, String mealType, String sort, Long authorId, Integer page) {
         Long userId = UserContext.currentUserId();
 
         // 1. 筛选条件：已公开且审核正常
@@ -293,7 +313,10 @@ public class RecipeService {
                 // 传了作者时只看这个人公开的菜谱，用于"作者的其他菜"
                 .eq(authorId != null, Recipe::getUserId, authorId)
                 .eq(StringUtils.hasText(category), Recipe::getCategory, category)
-                .like(StringUtils.hasText(keyword), Recipe::getName, keyword);
+                // 用餐时段存成 ",早餐,晚餐," 的形式，带着两边的逗号去匹配才不会误中
+                .like(StringUtils.hasText(mealType), Recipe::getMealTypes, "," + mealType + ",")
+                // 关键字匹配菜名或食材。食材存的是 JSON 文本，直接在整段文本里找，"鸡蛋"能搜出用到鸡蛋的菜
+                .and(StringUtils.hasText(keyword), w -> w.like(Recipe::getName, keyword).or().like(Recipe::getIngredients, keyword));
 
         // 2. 排序："最多人收录"按被收录次数、再按被收藏次数从高到低；默认按最新。
         //    最后都以 ID 兜底，保证次数相同的菜谱顺序固定，翻页时不会重复或漏掉
@@ -428,6 +451,8 @@ public class RecipeService {
         copy.setUserId(userId);
         copy.setName(source.getName());
         copy.setCoverUrl(source.getCoverUrl());
+        copy.setImages(source.getImages());
+        copy.setMealTypes(source.getMealTypes());
         copy.setCategory(source.getCategory());
         copy.setIngredients(source.getIngredients());
         copy.setSteps(source.getSteps());
@@ -510,12 +535,16 @@ public class RecipeService {
         vo.setFavoriteCount(recipe.getFavoriteCount() == null ? 0 : recipe.getFavoriteCount());
         vo.setSourceRecipeId(recipe.getSourceRecipeId());
         vo.setSourceAuthor(recipe.getSourceAuthor());
+        vo.setMealTypes(StringUtils.hasText(recipe.getMealTypes())
+                ? Arrays.stream(recipe.getMealTypes().split(",")).filter(StringUtils::hasText).collect(Collectors.toList())
+                : Collections.<String>emptyList());
         if (author != null) {
             vo.setAuthorName(author.getNickname());
             vo.setAuthorAvatar(author.getAvatarUrl());
         }
         List<IngredientDTO> ingredients;
         List<StepDTO> steps;
+        List<String> images;
         try {
             ingredients = StringUtils.hasText(recipe.getIngredients())
                     ? objectMapper.readValue(recipe.getIngredients(), new TypeReference<List<IngredientDTO>>() {
@@ -523,10 +552,14 @@ public class RecipeService {
             steps = StringUtils.hasText(recipe.getSteps())
                     ? objectMapper.readValue(recipe.getSteps(), new TypeReference<List<StepDTO>>() {
             }) : Collections.<StepDTO>emptyList();
+            images = StringUtils.hasText(recipe.getImages())
+                    ? objectMapper.readValue(recipe.getImages(), new TypeReference<List<String>>() {
+            }) : Collections.<String>emptyList();
         } catch (JsonProcessingException e) {
             // 存量数据损坏时不影响列表展示，按空处理
             ingredients = Collections.emptyList();
             steps = Collections.emptyList();
+            images = Collections.emptyList();
         }
         vo.setIngredientCount(ingredients.size());
         vo.setStepCount(steps.size());
@@ -535,6 +568,12 @@ public class RecipeService {
             vo.setIngredients(ingredients);
             vo.setSteps(steps);
             vo.setRemark(recipe.getRemark());
+            // 支持多张成品图之前保存的菜谱只有封面，把封面当作唯一的一张图返回
+            vo.setImages(images.isEmpty() && StringUtils.hasText(recipe.getCoverUrl())
+                    ? Collections.singletonList(recipe.getCoverUrl()) : images);
+        } else {
+            vo.setIngredientNames(ingredients.stream()
+                    .map(i -> i.getName() == null ? "" : i.getName()).collect(Collectors.joining(" ")));
         }
         return vo;
     }

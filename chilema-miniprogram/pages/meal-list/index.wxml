@@ -17,10 +17,10 @@
   <view>大家各自勾选想吃的菜，结果会汇总到这里。</view>
 </view>
 
-<view wx:for="{{list}}" wx:key="id" class="card meal" data-code="{{item.shareCode}}" bindtap="open">
+<view wx:for="{{list}}" wx:key="id" class="card meal {{item.status === 'DISSOLVED' ? 'meal-dissolved' : ''}}" data-code="{{item.shareCode}}" data-id="{{item.id}}" bindtap="open" bindlongpress="onLongPress">
   <view class="meal-head">
     <view class="meal-title">{{item.title}}</view>
-    <view class="status {{item.status === 'OPEN' ? 'open' : ''}}">{{item.status === 'OPEN' ? '点菜中' : '已结束'}}</view>
+    <view class="status {{item.status === 'OPEN' ? 'open' : ''}}">{{item.status === 'OPEN' ? '点菜中' : (item.status === 'DISSOLVED' ? '已解散' : '已结束')}}</view>
   </view>
   <view wx:if="{{item.mealTime}}" class="muted">{{item.mealTime}}</view>
   <view class="meal-foot">
@@ -28,6 +28,8 @@
     <text class="count">{{item.memberCount}} 人 · 已点 {{item.totalCount}} 份</text>
   </view>
 </view>
+
+<view wx:if="{{canDissolve}}" class="hint tiny">长按自己发起的饭局可以解散</view>
 
 <view class="bottom-space"></view>
 <view class="create-bar">

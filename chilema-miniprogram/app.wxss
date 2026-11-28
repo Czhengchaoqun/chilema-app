@@ -52,6 +52,13 @@ button {
 button::after {
   border: none;
 }
+/* 微信新版组件样式（app.json 里的 style: v2）给按钮写死了 184px 的宽度并让它居中，
+   而且那条规则的优先级比普通的 class 高。这里用同样的写法把它还原，按钮的宽度和位置才会听各页面自己的样式 */
+button:not([size='mini']) {
+  width: auto;
+  margin-left: 0;
+  margin-right: 0;
+}
 
 .btn {
   height: 88rpx;

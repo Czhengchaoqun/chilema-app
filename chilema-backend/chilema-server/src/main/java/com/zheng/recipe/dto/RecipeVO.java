@@ -21,6 +21,15 @@ public class RecipeVO {
 
     private String coverUrl;
 
+    /** 成品图，第一张是封面。只在详情里返回 */
+    private List<String> images;
+
+    /** 适合哪一餐：早餐、午餐、晚餐，可以有多个 */
+    private List<String> mealTypes;
+
+    /** 所有食材的名称，用空格连在一起。只在列表里返回，供小程序在"我的菜谱"里按食材搜索 */
+    private String ingredientNames;
+
     private String category;
 
     private List<IngredientDTO> ingredients;

@@ -72,10 +72,11 @@ public class RecipeController {
     @GetMapping("/public")
     public Result<List<RecipeVO>> listPublic(@RequestParam(required = false) String category,
                                              @RequestParam(required = false) String keyword,
+                                             @RequestParam(required = false) String mealType,
                                              @RequestParam(required = false) String sort,
                                              @RequestParam(required = false) Long authorId,
                                              @RequestParam(defaultValue = "1") Integer page) {
-        return Result.ok(recipeService.listPublic(category, keyword, sort, authorId, page));
+        return Result.ok(recipeService.listPublic(category, keyword, mealType, sort, authorId, page));
     }
 
     /** 我收藏的菜谱 */

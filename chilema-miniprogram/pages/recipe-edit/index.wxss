@@ -14,16 +14,27 @@
   font-weight: 600;
 }
 
-.basic {
+/* 成品图：每行三张的方格，最后一格是"添加" */
+.photos {
   display: flex;
-  gap: 24rpx;
+  flex-wrap: wrap;
+  gap: 16rpx;
 }
-.cover-box {
-  width: 180rpx;
-  height: 180rpx;
-  flex-shrink: 0;
+.photo {
+  position: relative;
+  /* 两个间距共 32rpx，多留 2rpx 的余量，避免小数取整后三张挤不进一行 */
+  width: calc((100% - 34rpx) / 3);
+  height: 204rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
 }
-.cover-add {
+/* 正在拖动的那一张：放大一点并加上主题色描边，手指移到哪个格子它就跳到哪个格子 */
+.photo-dragging {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 4rpx var(--primary), 0 12rpx 32rpx rgba(0, 0, 0, .2);
+  z-index: 2;
+}
+.photo-add {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -31,17 +42,34 @@
   background: var(--bg);
   border: 2rpx dashed #D9D2CA;
 }
-.cover-plus {
+.photo-plus {
   font-size: 48rpx;
   line-height: 1;
   color: var(--text-3);
 }
-.basic-right {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+.photo-badge {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 2rpx 16rpx;
+  border-radius: 0 16rpx 0 0;
+  background: var(--primary);
+  color: #fff;
+  font-size: 20rpx;
+}
+/* 删除按钮贴在右上角，做得大一些，手指好点中 */
+.photo-del {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 48rpx;
+  text-align: center;
+  color: #fff;
+  font-size: 32rpx;
+  background: rgba(43, 38, 34, .55);
+  border-radius: 0 16rpx 0 24rpx;
 }
 .label {
   font-size: 26rpx;

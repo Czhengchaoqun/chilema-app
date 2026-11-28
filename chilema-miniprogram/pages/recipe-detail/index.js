@@ -5,7 +5,9 @@ Page({
     recipe: null,
     // 加载失败（例如菜谱已被删除）时显示提示，而不是一直停在骨架屏
     loadFailed: false,
-    forking: false
+    forking: false,
+    // 多张成品图时当前滑到第几张，从 0 开始
+    heroIndex: 0
   },
 
   onLoad(options) {
@@ -22,7 +24,12 @@ Page({
     request({ url: '/api/recipe/' + this.id })
       .then((recipe) => {
         wx.setNavigationBarTitle({ title: recipe.name })
-        this.setData({ recipe: { ...recipe, authorInitial: (recipe.authorName || '').slice(0, 1) }, loadFailed: false })
+        this.setData({
+          recipe: { ...recipe, authorInitial: (recipe.authorName || '').slice(0, 1) },
+          loadFailed: false,
+          // 从编辑页删掉几张图再回来时，原来的位置可能已经超出范围，退回到最后一张
+          heroIndex: Math.max(0, Math.min(this.data.heroIndex, (recipe.images || []).length - 1))
+        })
       })
       .catch((e) => {
         this.setData({ loadFailed: !this.data.recipe })
@@ -40,8 +47,15 @@ Page({
     wx.navigateTo({ url: '/pages/cook/index?id=' + this.id })
   },
 
+  onHeroChange(e) {
+    this.setData({ heroIndex: e.detail.current })
+  },
+
+  // 点成品图时可以左右滑着看全部成品图；点步骤图只看这一张
   preview(e) {
-    wx.previewImage({ urls: [e.currentTarget.dataset.url] })
+    const url = e.currentTarget.dataset.url
+    const images = this.data.recipe.images || []
+    wx.previewImage({ urls: images.indexOf(url) >= 0 ? images : [url], current: url })
   },
 
   // 把别人的菜谱复制一份到自己名下，然后直接进入副本的详情，可以继续编辑

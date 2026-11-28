@@ -333,3 +333,15 @@
   color: var(--primary);
   font-size: 26rpx;
 }
+
+/* 解散是不可恢复的操作，做成不起眼的文字链接，放在最下面 */
+.dissolve {
+  flex-shrink: 0;
+  padding: 0 0 24rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: var(--text-3);
+}
+.gone-btn {
+  margin-top: 40rpx;
+}

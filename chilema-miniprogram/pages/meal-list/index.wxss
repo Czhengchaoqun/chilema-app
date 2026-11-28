@@ -48,3 +48,12 @@
 .sk-gap {
   margin-top: 20rpx;
 }
+
+/* 已解散的饭局留在列表里，整体调淡，一眼能和进行中的区分开 */
+.meal-dissolved {
+  opacity: .55;
+}
+.hint {
+  padding: 8rpx 0 24rpx;
+  text-align: center;
+}

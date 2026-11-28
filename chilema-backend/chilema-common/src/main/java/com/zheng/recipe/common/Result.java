@@ -14,6 +14,9 @@ public class Result<T> {
     public static final int CODE_SUCCESS = 0;
     public static final int CODE_BIZ_ERROR = 400;
     public static final int CODE_UNAUTHORIZED = 401;
+
+    /** 要找的内容不存在或已经进不去了（例如饭局被发起人解散），小程序据此换成专门的提示页，而不是弹一句普通的报错 */
+    public static final int CODE_NOT_FOUND = 404;
     public static final int CODE_SYSTEM_ERROR = 500;
 
     private int code;

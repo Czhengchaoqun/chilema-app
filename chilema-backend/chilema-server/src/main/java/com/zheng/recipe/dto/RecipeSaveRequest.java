@@ -22,7 +22,16 @@ public class RecipeSaveRequest {
     @Size(max = 30, message = "菜名最多 30 个字")
     private String name;
 
+    /** 封面图。传了 images 时以 images 的第一张为准，这个字段只在没传 images 时使用 */
     private String coverUrl;
+
+    /** 成品图，第一张作为封面 */
+    @Size(max = 9, message = "成品图最多 9 张")
+    private List<@Size(max = 512, message = "图片地址过长") String> images;
+
+    /** 适合哪一餐：早餐、午餐、晚餐，可以多选。不传表示不修改 */
+    @Size(max = 3, message = "用餐时段选择有误")
+    private List<String> mealTypes;
 
     @Size(max = 10, message = "分类最多 10 个字")
     private String category;

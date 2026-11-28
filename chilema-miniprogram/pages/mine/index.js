@@ -35,9 +35,15 @@ Page({
     wx.showLoading({ title: '上传中' })
     upload(e.detail.avatarUrl)
       .then((url) => request({ url: '/api/user/me', method: 'PUT', data: { avatarUrl: url } }))
-      .then((user) => this.applyUser(user))
-      .catch((err) => toast(err.message))
-      .then(() => wx.hideLoading())
+      .then((user) => {
+        wx.hideLoading()
+        this.applyUser(user)
+      })
+      // 先关掉"上传中"再提示，否则提示会被一起关掉
+      .catch((err) => {
+        wx.hideLoading()
+        toast(err.message)
+      })
   },
 
   onNicknameInput(e) {

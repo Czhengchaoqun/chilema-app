@@ -4,6 +4,7 @@
   var PAGE_SIZE = 20;
   var TOKEN_KEY = 'recipe_admin_token';
   var AUDIT = { 0: ['正常', 'green'], 1: ['待审核', 'orange'], 2: ['已下架', 'red'] };
+  var MEAL = { OPEN: ['点菜中', 'orange'], CLOSED: ['已结束', ''], DISSOLVED: ['已解散', 'red'] };
   var IMAGE = { PENDING: ['检测中', ''], PASS: ['通过', 'green'], REVIEW: ['待复核', 'orange'], RISKY: ['违规已删', 'red'], DELETED: ['已删除', 'red'] };
 
   // 图标：24x24 画布上的线条路径
@@ -50,7 +51,7 @@
   var collapsed = {};
   var state = {
     page: 1,
-    filters: { reports: '0', recipes: '', images: 'REVIEW' },
+    filters: { reports: '0', recipes: '', images: 'REVIEW', meals: '' },
     keyword: { recipes: '', users: '', meals: '', admins: '', logs: '' }
   };
 
@@ -144,6 +145,19 @@
     document.body.appendChild(mask);
     var first = mask.querySelector('input, textarea, select');
     if (first) first.focus();
+  }
+  // 只用来查看内容的弹窗：比表单弹窗宽，只有一个"关闭"按钮
+  function openView(title, body) {
+    var closeBtn = h('button', { class: 'btn', type: 'button', onclick: close }, '关闭');
+    var mask = h('div', { class: 'mask', onmousedown: function (e) { if (e.target === mask) close(); } },
+      h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+        h('h2', {}, title), body, h('div', { class: 'foot' }, closeBtn)));
+    function close() { mask.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(mask);
+    // 把焦点放到关闭按钮上方便键盘操作，但不要因此把弹窗滚到底部
+    closeBtn.focus({ preventScroll: true });
   }
   function confirmAction(title, message, okText, run, okMessage) {
     openModal(title, h('p', { class: 'muted' }, message), okText, function () {
@@ -486,15 +500,47 @@
   }
 
   // ---------------- 公开菜谱 ----------------
-  function recipeText(r) {
-    var lines = [];
+  // 可以点开看原图的小图。地址不是 http(s) 的不渲染，原因同 image()
+  function photo(url) {
+    return isHttp(url) ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', title: '点开看原图' }, image(url, 'photo')) : null;
+  }
+  // 详情弹窗：把一道公开菜谱的全部信息摆出来，审核时不用再去小程序里找
+  function openRecipeDetail(r) {
+    var ingredients = [], steps = [], images = [], broken = false;
     try {
-      var ingredients = JSON.parse(r.ingredients || '[]');
-      if (ingredients.length) lines.push('食材：' + ingredients.map(function (i) { return i.name + (i.amount ? ' ' + i.amount : ''); }).join('、'));
-      JSON.parse(r.steps || '[]').forEach(function (s, i) { lines.push((i + 1) + '. ' + (s.text || '') + (s.imageUrl ? '  [图] ' + s.imageUrl : '')); });
-    } catch (e) { lines.push('内容解析失败'); }
-    if (r.remark) lines.push('备注：' + r.remark);
-    return lines.join('\n') || '只有菜名，没有其他内容';
+      ingredients = JSON.parse(r.ingredients || '[]');
+      steps = JSON.parse(r.steps || '[]');
+      images = JSON.parse(r.images || '[]');
+    } catch (e) { broken = true; }
+    // 支持多张成品图之前保存的菜谱只有封面
+    if (!images.length && r.coverUrl) images = [r.coverUrl];
+    var mealTypes = (r.mealTypes || '').split(',').filter(function (m) { return m; });
+    var rows = [
+      ['分类', r.category],
+      ['适合哪一餐', mealTypes.length ? mealTypes.join('、') : '未标注'],
+      ['作者', r.authorName + '（ID ' + r.authorId + '）'],
+      ['状态', [tag(AUDIT[r.auditStatus]), r.auditRemark ? '下架原因：' + r.auditRemark : null]],
+      ['被收录 / 被收藏', (r.forkCount || 0) + ' 次 / ' + (r.favoriteCount || 0) + ' 次'],
+      ['待处理举报', r.pendingReports > 0 ? h('span', { class: 'tag red' }, r.pendingReports + ' 条') : '没有'],
+      r.sourceAuthor ? ['改编自', r.sourceAuthor + ' 的菜谱'] : null,
+      ['创建时间', r.createTime],
+      ['最近修改', r.updateTime]
+    ].filter(function (row) { return row; });
+    var body = h('div', { class: 'recipe-detail' },
+      h('h3', {}, '成品图（' + images.length + ' 张，第一张是封面）'),
+      images.length ? h('div', { class: 'photos' }, images.map(photo)) : h('div', { class: 'muted' }, '没有上传成品图'),
+      h('h3', {}, '基本信息'),
+      h('dl', { class: 'kv' }, rows.map(function (row) { return [h('dt', {}, row[0]), h('dd', {}, row[1])]; })),
+      broken ? h('div', { class: 'error' }, '食材、步骤或图片的数据损坏，无法解析') : null,
+      h('h3', {}, '食材（' + ingredients.length + ' 种）'),
+      ingredients.length ? h('dl', { class: 'kv' }, ingredients.map(function (i) { return [h('dt', {}, i.name), h('dd', {}, i.amount || '未写用量')]; }))
+        : h('div', { class: 'muted' }, '没有填写食材'),
+      h('h3', {}, '做法（' + steps.length + ' 步）'),
+      steps.length ? h('ol', { class: 'steps' }, steps.map(function (s) { return h('li', {}, s.text || '（这一步没有文字）', photo(s.imageUrl)); }))
+        : h('div', { class: 'muted' }, '没有填写做法'),
+      h('h3', {}, '备注'),
+      h('div', { class: r.remark ? 'pre' : 'muted' }, r.remark || '没有备注'));
+    openView(r.name, body);
   }
   PAGES.recipes = function (box) {
     var toolbar = h('div', { class: 'toolbar' },
@@ -502,16 +548,15 @@
       h('div', { class: 'grow' }), search('recipes', '按菜名搜索'));
     showList(box, toolbar, api('GET', '/recipes' + query({ auditStatus: state.filters.recipes, keyword: state.keyword.recipes })), function (list) {
       return table(['封面', '菜谱', '作者', '状态', '更新时间', '操作'], list.map(function (r) {
-        var detail = h('div', { class: 'detail', hidden: true }, recipeText(r));
         return h('tr', {},
           h('td', {}, cover(r.coverUrl, r.name, 'thumb')),
           h('td', {}, h('strong', {}, r.name), ' ', h('span', { class: 'tag' }, r.category),
-            r.pendingReports > 0 ? h('span', { class: 'tag red' }, r.pendingReports + ' 条举报') : null,
-            h('div', {}, h('button', { class: 'link', onclick: function () { detail.hidden = !detail.hidden; } }, '查看内容')), detail),
+            r.pendingReports > 0 ? h('span', { class: 'tag red' }, r.pendingReports + ' 条举报') : null),
           h('td', {}, r.authorName, h('div', { class: 'muted small' }, 'ID ' + r.authorId)),
           h('td', {}, tag(AUDIT[r.auditStatus]), r.auditRemark ? h('div', { class: 'muted small' }, r.auditRemark) : null),
           h('td', { class: 'muted' }, r.updateTime),
           h('td', { class: 'actions' },
+            h('button', { class: 'btn small', onclick: function () { openRecipeDetail(r); } }, '详情'),
             r.auditStatus !== 0 ? h('button', { class: 'btn small ok', onclick: function () { act(api('POST', '/recipes/' + r.id + '/approve'), '已通过'); } }, r.auditStatus === 1 ? '通过' : '恢复上架') : null,
             r.auditStatus !== 2 ? h('button', { class: 'btn small danger', onclick: function () { openTakedown('/recipes/' + r.id + '/takedown', r.name); } }, '下架') : null));
       }), '没有符合条件的菜谱');
@@ -564,14 +609,16 @@
 
   // ---------------- 饭局 ----------------
   PAGES.meals = function (box) {
-    var toolbar = h('div', { class: 'toolbar' }, h('span', { class: 'muted' }, '饭局是用户之间的私下活动，这里只供查看。'), h('div', { class: 'grow' }), search('meals', '按饭局名称搜索'));
-    showList(box, toolbar, api('GET', '/meals' + query({ keyword: state.keyword.meals })), function (list) {
+    var toolbar = h('div', { class: 'toolbar' },
+      select('meals', [['', '全部状态'], ['OPEN', '点菜中'], ['CLOSED', '已结束'], ['DISSOLVED', '已解散']]),
+      h('span', { class: 'muted' }, '饭局是用户之间的私下活动，这里只供查看。'), h('div', { class: 'grow' }), search('meals', '按饭局名称搜索'));
+    showList(box, toolbar, api('GET', '/meals' + query({ status: state.filters.meals, keyword: state.keyword.meals })), function (list) {
       return table(['饭局', '发起人', ['参与人数', 'num'], ['已点份数', 'num'], '状态', '创建时间'], list.map(function (m) {
         return h('tr', {},
           h('td', {}, h('strong', {}, m.title), m.mealTime ? h('div', { class: 'muted small' }, m.mealTime) : null, m.remark ? h('div', { class: 'muted small' }, m.remark) : null),
           h('td', {}, m.ownerName, h('div', { class: 'muted small' }, 'ID ' + m.ownerId)),
           h('td', { class: 'num' }, m.memberCount), h('td', { class: 'num' }, m.totalCount),
-          h('td', {}, tag(m.status === 'OPEN' ? ['点菜中', 'orange'] : ['已结束', ''])),
+          h('td', {}, tag(MEAL[m.status])),
           h('td', { class: 'muted' }, m.createTime));
       }), '没有饭局');
     });

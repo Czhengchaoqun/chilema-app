@@ -156,6 +156,11 @@ public class ContentAdminService {
             vo.setCategory(recipe.getCategory());
             vo.setIngredients(recipe.getIngredients());
             vo.setSteps(recipe.getSteps());
+            vo.setImages(recipe.getImages());
+            vo.setMealTypes(recipe.getMealTypes());
+            vo.setSourceAuthor(recipe.getSourceAuthor());
+            vo.setFavoriteCount(recipe.getFavoriteCount());
+            vo.setCreateTime(recipe.getCreateTime());
             vo.setRemark(recipe.getRemark());
             vo.setAuthorId(recipe.getUserId());
             vo.setAuthorName(author == null ? "" : author.getNickname());
@@ -284,12 +289,13 @@ public class ContentAdminService {
 
     // ---------------------------------------------------------------- 饭局
 
-    public PageVO<AdminMealVO> listMeals(String keyword, Integer page) {
-        // 1. 查饭局，可按名称搜索
+    public PageVO<AdminMealVO> listMeals(String status, String keyword, Integer page) {
+        // 1. 查饭局：点菜中、已结束、已解散的都能看到，可按状态筛选、按名称搜索，按创建时间从新到旧排
         LambdaQueryWrapper<Meal> query = Wrappers.<Meal>lambdaQuery()
+                .eq(StringUtils.hasText(status), Meal::getStatus, status)
                 .like(StringUtils.hasText(keyword), Meal::getTitle, keyword);
         long total = mealMapper.selectCount(query);
-        List<Meal> meals = mealMapper.selectList(query.orderByDesc(Meal::getId).last(limit(page)));
+        List<Meal> meals = mealMapper.selectList(query.orderByDesc(Meal::getCreateTime).orderByDesc(Meal::getId).last(limit(page)));
         if (meals.isEmpty()) {
             return new PageVO<>(total, Collections.<AdminMealVO>emptyList());
         }

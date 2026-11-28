@@ -3,6 +3,19 @@
   height: 480rpx;
   display: block;
 }
+.hero-box {
+  position: relative;
+}
+.hero-count {
+  position: absolute;
+  right: 24rpx;
+  bottom: 24rpx;
+  padding: 2rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(43, 38, 34, .55);
+  color: #fff;
+  font-size: 22rpx;
+}
 .name {
   font-size: 40rpx;
   font-weight: 700;
@@ -74,6 +87,10 @@
 .tag-private {
   background: var(--bg);
   color: var(--text-2);
+}
+.tag-meal {
+  background: #FFF6DB;
+  color: #C98A00;
 }
 .author {
   display: flex;

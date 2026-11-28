@@ -22,8 +22,9 @@ function thumbUrl(url) {
   return url.replace('/files/', '/files/thumb/')
 }
 
-// 给菜谱补上列表展示要用的字段：首字、占位配色、缩略图、"N 种食材 · M 步"的摘要
+// 给菜谱补上列表展示要用的字段：首字、占位配色、缩略图、"N 种食材 · M 步"的摘要、适合哪一餐的文字
 function decorateRecipe(recipe) {
+  const mealTypes = recipe.mealTypes || []
   const parts = []
   if (recipe.ingredientCount) parts.push(`${recipe.ingredientCount} 种食材`)
   if (recipe.stepCount) parts.push(`${recipe.stepCount} 步`)
@@ -32,8 +33,19 @@ function decorateRecipe(recipe) {
     initial: recipe.name.slice(0, 1),
     coverStyle: coverStyle(recipe.name),
     coverThumb: thumbUrl(recipe.coverUrl),
-    summary: parts.join(' · ')
+    summary: parts.join(' · '),
+    mealTypes,
+    // 三餐都标了就写"三餐皆宜"，比把三个词都列出来短，卡片上放得下
+    mealText: mealTypes.length === 3 ? '三餐皆宜' : mealTypes.join('·')
   }
 }
 
-module.exports = { coverStyle, thumbUrl, decorateRecipe }
+// 现在该吃哪一餐。按"饭前想吃什么"来划分：凌晨 4 点到上午 10 点算早餐，10 点到下午 2 点算午餐，其余算晚餐
+function currentMealType() {
+  const hour = new Date().getHours()
+  if (hour >= 4 && hour < 10) return '早餐'
+  if (hour >= 10 && hour < 14) return '午餐'
+  return '晚餐'
+}
+
+module.exports = { coverStyle, thumbUrl, decorateRecipe, currentMealType }

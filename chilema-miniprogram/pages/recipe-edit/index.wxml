@@ -1,26 +1,36 @@
+<page-meta page-style="{{dragIndex >= 0 ? 'overflow: hidden;' : ''}}" />
+<!-- 上面这一行：拖动成品图排序时锁住页面滚动，否则手指上下移动会带着整页一起滚。它必须是页面的第一个节点，所以说明写在它后面 -->
+
 <view wx:if="{{!form.id}}" class="smart">
   <button class="smart-btn" bindtap="openPaste">粘贴文字识别</button>
   <button class="smart-btn" bindtap="recognizeImage">拍照 / 截图识别</button>
 </view>
 
 <view class="card">
-  <view class="basic">
-    <view class="cover-box" bindtap="chooseCover">
-      <image wx:if="{{form.coverUrl}}" class="cover" src="{{form.coverUrl}}" mode="aspectFill" />
-      <view wx:else class="cover cover-add">
-        <view class="cover-plus">+</view>
-        <view class="tiny">成品图</view>
-      </view>
+  <view class="label">菜名</view>
+  <input class="name-input" placeholder="例如：番茄炒蛋" placeholder-class="tiny" maxlength="30" value="{{form.name}}" data-field="name" bindinput="onField" />
+
+  <view class="label label-gap">成品图<text class="tiny">　最多 {{maxImages}} 张，第一张是封面{{form.images.length > 1 ? '，长按可拖动排序' : ''}}</text></view>
+  <view class="photos">
+    <view wx:for="{{form.images}}" wx:key="*this" class="photo photo-item {{index === dragIndex ? 'photo-dragging' : ''}}" data-index="{{index}}" bindtap="onImageTap" bindlongpress="onDragStart" bindtouchmove="onDragMove" bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">
+      <image class="cover" src="{{item}}" mode="aspectFill" />
+      <view wx:if="{{index === 0}}" class="photo-badge">封面</view>
+      <view class="photo-del" data-index="{{index}}" catchtap="removeImage">×</view>
     </view>
-    <view class="basic-right">
-      <view class="label">菜名</view>
-      <input class="name-input" placeholder="例如：番茄炒蛋" placeholder-class="tiny" maxlength="30" value="{{form.name}}" data-field="name" bindinput="onField" />
+    <view wx:if="{{form.images.length < maxImages}}" class="photo photo-add" bindtap="addImages">
+      <view class="photo-plus">+</view>
+      <view class="tiny">添加照片</view>
     </view>
   </view>
 
   <view class="label label-gap">分类<text class="tiny">　不选则归到"其他"</text></view>
   <view class="chip-wrap">
     <view wx:for="{{categories}}" wx:key="*this" class="chip chip-line {{item === form.category ? 'active' : ''}}" data-name="{{item}}" bindtap="onCategory">{{item}}</view>
+  </view>
+
+  <view class="label label-gap">适合哪一餐<text class="tiny">　可多选，也可以不选</text></view>
+  <view class="chip-wrap">
+    <view wx:for="{{mealChips}}" wx:key="name" class="chip chip-line {{item.active ? 'active' : ''}}" data-name="{{item.name}}" bindtap="onMealType">{{item.name}}</view>
   </view>
 </view>
 

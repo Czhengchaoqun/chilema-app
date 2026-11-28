@@ -19,12 +19,22 @@
 </view>
 
 <block wx:if="{{recipe}}">
-  <image wx:if="{{recipe.coverUrl}}" class="hero" src="{{recipe.coverUrl}}" mode="aspectFill" data-url="{{recipe.coverUrl}}" bindtap="preview" />
+  <!-- 成品图：多张时可以左右滑动，右下角显示当前是第几张 -->
+  <view wx:if="{{recipe.images.length > 1}}" class="hero-box">
+    <swiper class="hero" current="{{heroIndex}}" bindchange="onHeroChange">
+      <swiper-item wx:for="{{recipe.images}}" wx:key="*this">
+        <image class="hero" src="{{item}}" mode="aspectFill" data-url="{{item}}" bindtap="preview" />
+      </swiper-item>
+    </swiper>
+    <view class="hero-count">{{heroIndex + 1}} / {{recipe.images.length}}</view>
+  </view>
+  <image wx:elif="{{recipe.coverUrl}}" class="hero" src="{{recipe.coverUrl}}" mode="aspectFill" data-url="{{recipe.coverUrl}}" bindtap="preview" />
 
   <view class="card">
     <view class="name">{{recipe.name}}</view>
     <view class="tags">
       <view class="tag">{{recipe.category}}</view>
+      <view wx:for="{{recipe.mealTypes}}" wx:key="*this" class="tag tag-meal">{{item}}</view>
       <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 0}}" class="tag tag-public">已公开 · {{recipe.forkCount}} 人收录 · {{recipe.favoriteCount}} 人收藏</view>
       <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 1}}" class="tag tag-private">审核中，通过后出现在广场</view>
       <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 2}}" class="tag tag-down">已被下架</view>

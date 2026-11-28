@@ -27,6 +27,9 @@ public class AdminRecipeVO {
 
     private String steps;
 
+    /** 成品图的 JSON 原文（地址数组），第一张就是封面 */
+    private String images;
+
     private String remark;
 
     private Long authorId;
@@ -38,6 +41,18 @@ public class AdminRecipeVO {
     private String auditRemark;
 
     private Integer forkCount;
+
+    /** 被收藏的次数 */
+    private Integer favoriteCount;
+
+    /** 适合哪一餐，数据库里的原文，形如 ",早餐,晚餐,"，由后台页面拆开展示 */
+    private String mealTypes;
+
+    /** 改编自别人的菜谱时，原作者的昵称 */
+    private String sourceAuthor;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    private LocalDateTime createTime;
 
     /** 待处理的举报数 */
     private long pendingReports;

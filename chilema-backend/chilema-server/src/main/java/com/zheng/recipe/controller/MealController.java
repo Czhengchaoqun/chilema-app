@@ -10,6 +10,7 @@ import com.zheng.recipe.dto.ShoppingItemVO;
 import com.zheng.recipe.service.MealService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -76,6 +77,13 @@ public class MealController {
     @PostMapping("/{mealId}/close")
     public Result<Void> close(@PathVariable Long mealId) {
         mealService.changeStatus(mealId, MealService.STATUS_CLOSED);
+        return Result.ok();
+    }
+
+    /** 发起人解散饭局。只标记为已解散，不删除数据 */
+    @DeleteMapping("/{mealId}")
+    public Result<Void> dissolve(@PathVariable Long mealId) {
+        mealService.dissolve(mealId);
         return Result.ok();
     }
 

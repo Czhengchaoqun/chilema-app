@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS t_recipe (
     audit_status     TINYINT NOT NULL DEFAULT 0,
     audit_remark     VARCHAR(200),
     favorite_count   INT     NOT NULL DEFAULT 0,
+    images           TEXT,
+    meal_types       VARCHAR(64),
     deleted     TINYINT      NOT NULL DEFAULT 0,
     create_time DATETIME     NOT NULL,
     update_time DATETIME     NOT NULL,
@@ -43,6 +45,8 @@ ALTER TABLE t_recipe ADD COLUMN audit_status TINYINT NOT NULL DEFAULT 0;
 ALTER TABLE t_recipe ADD COLUMN audit_remark VARCHAR(200);
 ALTER TABLE t_user ADD COLUMN status TINYINT NOT NULL DEFAULT 0;
 ALTER TABLE t_recipe ADD COLUMN favorite_count INT NOT NULL DEFAULT 0;
+ALTER TABLE t_recipe ADD COLUMN images TEXT;
+ALTER TABLE t_recipe ADD COLUMN meal_types VARCHAR(64);
 
 CREATE TABLE IF NOT EXISTS t_meal (
     id          BIGINT AUTO_INCREMENT PRIMARY KEY,

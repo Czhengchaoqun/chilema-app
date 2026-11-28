@@ -6,10 +6,13 @@
   background: linear-gradient(160deg, #F78A56, #F26B3A);
   color: #fff;
 }
-.avatar-btn {
+/* 前面带上 button，优先级才不低于全局对按钮宽度的还原，头像才是正圆 */
+button.avatar-btn {
   flex-shrink: 0;
   width: 128rpx;
   height: 128rpx;
+  margin: 0;
+  padding: 0;
   border-radius: 50%;
 }
 .big-avatar {
@@ -65,13 +68,20 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  width: 100%;
   height: 104rpx;
   font-size: 30rpx;
+  line-height: 1.5;
+  font-weight: 400;
   color: var(--text);
   text-align: left;
   border-bottom: 2rpx solid var(--line);
   border-radius: 0;
+}
+/* "推荐给朋友""意见反馈"必须用 button 才能调起微信的转发和反馈，这里把按钮自带的宽度、边距清掉，让它和上面几行对齐 */
+button.menu-item {
+  width: 100%;
+  margin: 0;
+  padding: 0;
 }
 .menu-item:last-child {
   border-bottom: none;

@@ -1,4 +1,11 @@
-<view wx:if="{{detail}}" class="page">
+<!-- 进不去的饭局：没参加过的人点开已解散饭局的邀请卡片，或者饭局根本不存在 -->
+<view wx:if="{{gone}}" class="empty">
+  <view class="empty-title">{{gone}}</view>
+  <view>可以去看看自己的饭局，或者自己发起一个。</view>
+  <button class="btn btn-ghost gone-btn" bindtap="goMeals">看看我的饭局</button>
+</view>
+
+<view wx:elif="{{detail}}" class="page">
   <!-- 饭局信息 -->
   <view class="head">
     <view class="head-main">
@@ -6,10 +13,11 @@
       <view class="head-sub">{{detail.ownerName}} 发起<text wx:if="{{detail.mealTime}}"> · {{detail.mealTime}}</text></view>
       <view wx:if="{{detail.remark}}" class="head-sub">{{detail.remark}}</view>
     </view>
-    <button class="share-btn" open-type="share">邀请好友</button>
+    <button wx:if="{{detail.status !== 'DISSOLVED'}}" class="share-btn" open-type="share">邀请好友</button>
   </view>
 
-  <view wx:if="{{detail.status !== 'OPEN'}}" class="notice">点菜已结束，下面是最终结果</view>
+  <view wx:if="{{detail.status === 'DISSOLVED'}}" class="notice">饭局已被发起人解散，下面是解散前的点菜记录</view>
+  <view wx:elif="{{detail.status !== 'OPEN'}}" class="notice">点菜已结束，下面是最终结果</view>
   <view wx:elif="{{showShareTip}}" class="notice notice-tip" bindtap="closeShareTip">菜单已生成。点右上角"邀请好友"发给朋友，他们点的菜会实时出现在这里。</view>
   <view wx:elif="{{defaultNickname}}" class="notice notice-tip" bindtap="goSetNickname">你现在显示为"{{defaultNickname}}"，点这里改个昵称，方便朋友认出你</view>
 
@@ -94,7 +102,7 @@
       </block>
     </scroll-view>
 
-    <view class="remark-row">
+    <view wx:if="{{detail.status !== 'DISSOLVED'}}" class="remark-row">
       <text class="remark-label">我的备注</text>
       <input class="remark-input" placeholder="忌口、口味，例如：不吃辣" placeholder-class="tiny" maxlength="100" value="{{remarkDraft}}" bindinput="onRemarkInput" bindblur="saveRemark" bindconfirm="saveRemark" />
     </view>
@@ -107,7 +115,8 @@
     <view class="sheet-actions">
       <button class="btn btn-plain" bindtap="copySummary">复制清单</button>
       <button class="btn btn-plain" bindtap="openShopping">买菜清单</button>
-      <button wx:if="{{detail.owner}}" class="btn {{detail.status === 'OPEN' ? 'btn-primary' : 'btn-ghost'}}" bindtap="changeStatus">{{detail.status === 'OPEN' ? '结束点菜' : '重新开放'}}</button>
+      <button wx:if="{{detail.owner && detail.status !== 'DISSOLVED'}}" class="btn {{detail.status === 'OPEN' ? 'btn-primary' : 'btn-ghost'}}" bindtap="changeStatus">{{detail.status === 'OPEN' ? '结束点菜' : '重新开放'}}</button>
     </view>
+    <view wx:if="{{detail.owner && detail.status !== 'DISSOLVED'}}" class="dissolve" bindtap="onDissolve">解散饭局</view>
   </view>
 </view>

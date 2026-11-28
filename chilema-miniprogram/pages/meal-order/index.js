@@ -7,6 +7,8 @@ const POLL_INTERVAL = 3000
 // 点菜结束后内容基本不再变化，放慢到 20 秒一次，省电省流量；主人重新开放后大家仍能在 20 秒内感知到
 const POLL_INTERVAL_CLOSED = 20000
 const MAX_QUANTITY = 99
+// 后端用这个返回码表示这个饭局进不去：不存在，或者已经解散而当前用户没参加过
+const CODE_NOT_FOUND = 404
 
 Page({
   data: {
@@ -24,7 +26,9 @@ Page({
     showShareTip: false,
     // 配了订阅消息模板才显示"有人点菜时提醒我"
     canSubscribe: !!mealOrderTemplateId,
-    defaultNickname: ''
+    defaultNickname: '',
+    // 这个饭局进不去时的说明文字（后端给的）；有值时整页换成提示
+    gone: ''
   },
 
   onLoad(options) {
@@ -37,6 +41,8 @@ Page({
   },
 
   onShow() {
+    // 进不去的饭局不用再同步
+    if (this.data.gone) return
     this.visible = true
     this.refresh(false)
     this.schedule(POLL_INTERVAL)
@@ -68,9 +74,20 @@ Page({
         this.apply(detail)
       })
       .catch((e) => {
-        // 轮询失败静默处理，下一轮会自动重试；只有首次进入时提示
+        // 饭局进不去：停止同步，整页换成提示
+        if (e.code === CODE_NOT_FOUND) {
+          this.stopPolling()
+          this.setData({ gone: e.message, detail: null, showSummary: false })
+          return
+        }
+        // 其余的轮询失败静默处理，下一轮会自动重试；只有首次进入时提示
         if (!silent) toast(e.message)
       })
+  },
+
+  stopPolling() {
+    clearInterval(this.timer)
+    this.timer = null
   },
 
   // 把服务端的饭局全貌整理成页面要用的结构
@@ -116,8 +133,12 @@ Page({
     const mine = detail.members.filter((m) => m.isMe)[0]
     data.defaultNickname = mine && /^食客\d{4}$/.test(mine.nickname) ? mine.nickname : ''
     this.setData(data)
-    // 点菜中 3 秒同步一次，结束后放慢
-    this.schedule(detail.status === 'OPEN' ? POLL_INTERVAL : POLL_INTERVAL_CLOSED)
+    // 点菜中 3 秒同步一次，结束后放慢；解散是终态，内容不会再变，不用再同步
+    if (detail.status === 'DISSOLVED') {
+      this.stopPolling()
+    } else {
+      this.schedule(detail.status === 'OPEN' ? POLL_INTERVAL : POLL_INTERVAL_CLOSED)
+    }
   },
 
   // ---------- 点菜 ----------
@@ -126,7 +147,7 @@ Page({
     const { id, delta } = e.currentTarget.dataset
     const detail = this.data.detail
     if (detail.status !== 'OPEN') {
-      toast('点菜已结束')
+      toast(detail.status === 'DISSOLVED' ? '饭局已解散' : '点菜已结束')
       return
     }
     const dish = detail.menu.filter((d) => d.recipeId === id)[0]
@@ -242,6 +263,34 @@ Page({
           .catch((e) => toast(e.message))
       }
     })
+  },
+
+  // 发起人解散饭局：之后谁都不能再点菜，也不能重新开放；记录保留，饭局在列表里标为"已解散"
+  onDissolve() {
+    const detail = this.data.detail
+    wx.showModal({
+      title: '解散这个饭局？',
+      content: detail.totalCount > 0
+        ? `大家已经点了 ${detail.totalCount} 份菜。解散后谁都不能再点菜，也不能重新开放；饭局会留在列表里并标为"已解散"。`
+        : '解散后好友不能再加入和点菜，也不能重新开放；饭局会留在列表里并标为"已解散"。',
+      confirmText: '解散',
+      confirmColor: '#E5484D',
+      success: (res) => {
+        if (!res.confirm) return
+        request({ url: '/api/meal/' + detail.id, method: 'DELETE' })
+          .then(() => {
+            wx.showToast({ title: '已解散', icon: 'none' })
+            // 收起面板并刷新，页面会变成"已解散"的只读状态
+            this.setData({ showSummary: false })
+            this.refresh(false)
+          })
+          .catch((e) => toast(e.message))
+      }
+    })
+  },
+
+  goMeals() {
+    wx.switchTab({ url: '/pages/meal-list/index' })
   },
 
   // ---------- 其他 ----------

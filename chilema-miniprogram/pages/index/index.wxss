@@ -19,11 +19,47 @@
   flex: 1;
   font-size: 28rpx;
 }
+/* 清空按钮：看到的是一个小圆点，可点的范围向四周多出 16rpx，手指好点中 */
+.search-clear {
+  flex-shrink: 0;
+  width: 36rpx;
+  height: 36rpx;
+  margin: -16rpx -16rpx -16rpx 0;
+  border: 16rpx solid transparent;
+  background-clip: padding-box;
+  box-sizing: content-box;
+  border-radius: 50%;
+  background-color: #D9D2CA;
+  color: #fff;
+  font-size: 28rpx;
+  line-height: 34rpx;
+  text-align: center;
+}
 
 .chips {
   white-space: nowrap;
   padding: 16rpx 24rpx 8rpx;
   background: #FFF8F2;
+}
+
+.meal-types {
+  display: flex;
+  gap: 16rpx;
+  padding: 8rpx 24rpx 16rpx;
+  background: #FFF8F2;
+}
+.meal-type {
+  padding: 4rpx 24rpx;
+  border-radius: 999rpx;
+  background: #fff;
+  color: var(--text-2);
+  font-size: 24rpx;
+  border: 2rpx solid transparent;
+}
+.meal-type.active {
+  background: var(--primary-light);
+  color: var(--primary);
+  border-color: var(--primary);
 }
 
 .list {
@@ -95,6 +131,10 @@
 .tag-source {
   background: var(--bg);
   color: var(--text-2);
+}
+.tag-meal {
+  background: #FFF6DB;
+  color: #C98A00;
 }
 .empty-btn {
   margin-top: 40rpx;

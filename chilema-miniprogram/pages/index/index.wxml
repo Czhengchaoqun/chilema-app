@@ -1,6 +1,7 @@
 <view class="top">
   <view class="search">
-    <input class="search-input" placeholder="搜索菜名" placeholder-class="tiny" value="{{keyword}}" bindinput="onKeyword" confirm-type="search" />
+    <input class="search-input" placeholder="搜菜名或食材" placeholder-class="tiny" value="{{keyword}}" bindinput="onKeyword" confirm-type="search" />
+    <view wx:if="{{keyword}}" class="search-clear" bindtap="clearKeyword">×</view>
   </view>
   <view wx:if="{{all.length}}" class="manage" bindtap="toggleManage">{{managing ? '完成' : '管理'}}</view>
 </view>
@@ -8,6 +9,11 @@
 <scroll-view wx:if="{{all.length}}" class="chips" scroll-x enable-flex>
   <view wx:for="{{categories}}" wx:key="*this" class="chip {{item === activeCategory ? 'active' : ''}}" data-name="{{item}}" bindtap="onCategory">{{item}}</view>
 </scroll-view>
+
+<!-- 按早餐、午餐、晚餐筛选。自己的菜谱里有标了用餐时段的才显示这一行 -->
+<view wx:if="{{hasMealTypes}}" class="meal-types">
+  <view wx:for="{{mealTypes}}" wx:key="*this" class="meal-type {{item === activeMealType ? 'active' : ''}}" data-name="{{item}}" bindtap="onMealType">{{item}}</view>
+</view>
 
 <view wx:if="{{loadError}}" class="error-box">
   <view>{{loadError}}</view>
@@ -49,6 +55,7 @@
       <view class="tiny">{{item.summary}}</view>
       <view class="item-tags">
         <view class="item-tag">{{item.category}}</view>
+        <view wx:if="{{item.mealText}}" class="item-tag tag-meal">{{item.mealText}}</view>
         <view wx:if="{{item.publicFlag && item.auditStatus === 0}}" class="item-tag tag-public">已公开</view>
         <view wx:if="{{item.publicFlag && item.auditStatus === 1}}" class="item-tag tag-source">审核中</view>
         <view wx:if="{{item.publicFlag && item.auditStatus === 2}}" class="item-tag tag-down">已被下架</view>

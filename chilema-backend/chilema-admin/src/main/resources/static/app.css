@@ -104,13 +104,24 @@ td.actions .btn { margin: 0 6px 6px 0; }
 .thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; background: var(--bg); display: block; }
 .big-thumb { width: 150px; height: 150px; }
 .thumb-placeholder { display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; }
-.detail { background: var(--bg); border-radius: 8px; padding: 12px 14px; margin-top: 8px; white-space: pre-wrap; word-break: break-word; max-width: 620px; }
 .pager { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; color: var(--text-2); }
 
 /* 弹窗 */
 .mask { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 20; }
 .modal { width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; background: #fff; border-radius: 14px; padding: 24px; }
 .modal h2 { margin: 0 0 18px; font-size: 17px; }
+.modal.wide { max-width: 720px; }
+.recipe-detail h3 { margin: 20px 0 8px; font-size: 14px; color: var(--text-2); font-weight: 500; }
+.recipe-detail h3:first-child { margin-top: 0; }
+.recipe-detail .photos { display: flex; flex-wrap: wrap; gap: 10px; }
+.recipe-detail .photo { width: 112px; height: 112px; object-fit: cover; border-radius: 10px; background: var(--bg); display: block; }
+.recipe-detail .kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 16px; margin: 0; }
+.recipe-detail .kv dt { color: var(--text-2); }
+.recipe-detail .kv dd { margin: 0; word-break: break-word; }
+.recipe-detail .steps { margin: 0; padding-left: 22px; }
+.recipe-detail .steps li { margin-bottom: 10px; white-space: pre-wrap; word-break: break-word; }
+.recipe-detail .steps .photo { margin-top: 6px; }
+.recipe-detail .pre { white-space: pre-wrap; word-break: break-word; }
 .modal .foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 .perm-group { margin-bottom: 12px; }
 .perm-group .title { color: var(--text-2); margin-bottom: 6px; }

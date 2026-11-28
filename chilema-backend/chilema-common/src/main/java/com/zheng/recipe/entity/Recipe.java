@@ -58,6 +58,12 @@ public class Recipe {
     /** 被别人收藏的次数 */
     private Integer favoriteCount;
 
+    /** 成品图，JSON 数组：["地址1", "地址2"]，最多 9 张。第一张同时存在 coverUrl 里作为封面 */
+    private String images;
+
+    /** 适合哪一餐。多个用逗号分隔，首尾也各带一个逗号，例如 ",早餐,晚餐,"，这样用 LIKE '%,早餐,%' 就能准确筛出来 */
+    private String mealTypes;
+
     @TableLogic
     private Integer deleted;
 

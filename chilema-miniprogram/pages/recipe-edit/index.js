@@ -1,18 +1,32 @@
-const { request, upload, chooseImage, toast, TIMEOUT_SLOW } = require('../../utils/request')
+const { request, upload, chooseImage, chooseImages, toast, TIMEOUT_SLOW } = require('../../utils/request')
 
 // 新菜谱写到一半退出时自动存到本地，下次进来可以接着写
 const DRAFT_KEY = 'recipe_draft'
 
 const PRESET_CATEGORIES = ['荤菜', '素菜', '汤羹', '主食', '凉菜', '甜品', '饮品', '其他']
 
+// 适合哪一餐，可多选
+const MEAL_TYPES = ['早餐', '午餐', '晚餐']
+// 成品图最多几张，与后端的限制保持一致
+const MAX_IMAGES = 9
+
 function emptyForm() {
-  return { id: null, name: '', coverUrl: '', category: '', ingredients: [], steps: [], remark: '', publicFlag: false }
+  return { id: null, name: '', images: [], category: '', mealTypes: [], ingredients: [], steps: [], remark: '', publicFlag: false }
+}
+
+// 页面模板里没法判断"数组里有没有某一项"，所以把选中的用餐时段转成带选中状态的列表给页面用
+function mealChips(selected) {
+  return MEAL_TYPES.map((name) => ({ name, active: selected.indexOf(name) >= 0 }))
 }
 
 Page({
   data: {
     form: emptyForm(),
     categories: PRESET_CATEGORIES,
+    mealChips: mealChips([]),
+    maxImages: MAX_IMAGES,
+    // 正在拖动的成品图现在排在第几张，-1 表示没有在拖
+    dragIndex: -1,
     // 是否展开食材、步骤、备注。快速添加时默认收起，只需要菜名
     showMore: false,
     showPaste: false,
@@ -28,13 +42,15 @@ Page({
           form: {
             id: r.id,
             name: r.name,
-            coverUrl: r.coverUrl || '',
+            images: r.images || [],
             category: r.category,
+            mealTypes: r.mealTypes || [],
             ingredients: r.ingredients,
             steps: r.steps.map((s) => ({ text: s.text || '', imageUrl: s.imageUrl || '' })),
             remark: r.remark || '',
             publicFlag: r.publicFlag
           },
+          mealChips: mealChips(r.mealTypes || []),
           showMore: true
         }))
         .catch((e) => toast(e.message))
@@ -51,7 +67,11 @@ Page({
         cancelText: '不要了',
         success: (res) => {
           if (res.confirm) {
-            this.setData({ form: { ...emptyForm(), ...draft, id: null }, showMore: true })
+            const form = { ...emptyForm(), ...draft, id: null }
+            // 支持多张成品图之前存下的草稿只有一张封面，转成图片列表
+            if (!form.images.length && draft.coverUrl) form.images = [draft.coverUrl]
+            delete form.coverUrl
+            this.setData({ form, mealChips: mealChips(form.mealTypes), showMore: true })
           } else {
             wx.removeStorageSync(DRAFT_KEY)
             this.startMode(options.mode)
@@ -104,14 +124,110 @@ Page({
     this.setData({ 'form.category': this.data.form.category === name ? '' : name })
   },
 
-  chooseCover() {
-    chooseImage().then((path) => {
-      if (!path) return
-      wx.showLoading({ title: '上传中' })
-      upload(path)
-        .then((url) => this.setData({ 'form.coverUrl': url }))
-        .catch((e) => toast(e.message))
-        .then(() => wx.hideLoading())
+  onMealType(e) {
+    const name = e.currentTarget.dataset.name
+    const selected = this.data.form.mealTypes
+    const mealTypes = selected.indexOf(name) >= 0 ? selected.filter((m) => m !== name) : selected.concat(name)
+    this.setData({ 'form.mealTypes': mealTypes, mealChips: mealChips(mealTypes) })
+  },
+
+  // ---------- 成品图 ----------
+
+  addImages() {
+    // 1. 还能加几张就让用户最多选几张
+    chooseImages(MAX_IMAGES - this.data.form.images.length).then((paths) => {
+      if (!paths.length) return
+      // 2. 一张一张传，传好一张显示一张
+      let chain = Promise.resolve()
+      paths.forEach((path, i) => {
+        chain = chain
+          .then(() => {
+            wx.showLoading({ title: `上传中 ${i + 1}/${paths.length}`, mask: true })
+            return upload(path)
+          })
+          .then((url) => this.setData({ 'form.images': this.data.form.images.concat(url) }))
+      })
+      // 3. 中途某一张失败就停下来，已经传好的保留。先关掉"上传中"再提示，否则提示会被一起关掉
+      chain.then(() => wx.hideLoading(), (e) => {
+        wx.hideLoading()
+        toast(e.message)
+      })
+    })
+  },
+
+  removeImage(e) {
+    const images = this.data.form.images.slice()
+    images.splice(e.currentTarget.dataset.index, 1)
+    this.setData({ 'form.images': images })
+  },
+
+  // ---------- 成品图拖动排序：长按一张图开始，手指移到哪个格子，这张图就挪到哪个位置 ----------
+
+  onDragStart(e) {
+    if (this.data.form.images.length < 2) return
+    const index = e.currentTarget.dataset.index
+    this.dragWanted = true
+    // 1. 量出每个格子的中心点。用整页坐标（加上页面已经滚动的距离），这样即使拖动中页面动了也不会算错
+    wx.createSelectorQuery()
+      .selectAll('.photo-item').boundingClientRect()
+      .selectViewport().scrollOffset()
+      .exec((res) => {
+        // 2. 量的过程是异步的，手指这时可能已经抬起来了，那就不进入拖动
+        if (!this.dragWanted || !res[0] || !res[0].length) return
+        const scrollTop = res[1].scrollTop
+        this.dragSlots = res[0].map((r) => ({ x: r.left + r.width / 2, y: r.top + scrollTop + r.height / 2 }))
+        this.setData({ dragIndex: index })
+        wx.vibrateShort({ type: 'light' })
+      })
+  },
+
+  onDragMove(e) {
+    const from = this.data.dragIndex
+    if (from < 0) return
+    // 1. 找出离手指最近的格子
+    const { pageX, pageY } = e.touches[0]
+    let to = from
+    let nearest = Infinity
+    this.dragSlots.forEach((slot, i) => {
+      const distance = (slot.x - pageX) * (slot.x - pageX) + (slot.y - pageY) * (slot.y - pageY)
+      if (distance < nearest) {
+        nearest = distance
+        to = i
+      }
+    })
+    if (to === from) return
+    // 2. 把拖着的这张挪到那个位置，中间的图依次让位
+    const images = this.data.form.images.slice()
+    images.splice(to, 0, images.splice(from, 1)[0])
+    this.setData({ 'form.images': images, dragIndex: to })
+  },
+
+  onDragEnd() {
+    this.dragWanted = false
+    if (this.data.dragIndex >= 0) this.setData({ dragIndex: -1 })
+  },
+
+  // 点第一张（封面）直接看大图；点其他的可以选择设为封面
+  onImageTap(e) {
+    const index = e.currentTarget.dataset.index
+    const images = this.data.form.images
+    const preview = () => wx.previewImage({ urls: images, current: images[index] })
+    if (index === 0) {
+      preview()
+      return
+    }
+    wx.showActionSheet({
+      itemList: ['设为封面', '查看大图'],
+      success: (res) => {
+        if (res.tapIndex === 1) {
+          preview()
+          return
+        }
+        // 封面就是第一张，把选中的这张挪到最前面
+        const list = images.slice()
+        list.unshift(list.splice(index, 1)[0])
+        this.setData({ 'form.images': list })
+      }
     })
   },
 
@@ -161,10 +277,16 @@ Page({
     chooseImage().then((path) => {
       if (!path) return
       wx.showLoading({ title: '上传中' })
+      // 微信里"加载中"和提示共用一个位置，关掉加载中会把刚弹出的提示一起关掉，所以一律先关加载中、再弹提示
       upload(path)
-        .then((url) => this.setData({ [`form.steps[${index}].imageUrl`]: url }))
-        .catch((err) => toast(err.message))
-        .then(() => wx.hideLoading())
+        .then((url) => {
+          wx.hideLoading()
+          this.setData({ [`form.steps[${index}].imageUrl`]: url })
+        })
+        .catch((err) => {
+          wx.hideLoading()
+          toast(err.message)
+        })
     })
   },
 
@@ -203,11 +325,14 @@ Page({
     wx.showLoading({ title: '识别中，约十几秒', mask: true })
     request({ url: '/api/recipe/recognize/text', method: 'POST', data: { text }, timeout: TIMEOUT_SLOW })
       .then((draft) => {
+        wx.hideLoading()
         this.applyDraft(draft)
         this.setData({ showPaste: false, pasteText: '' })
       })
-      .catch((e) => toast(e.message))
-      .then(() => wx.hideLoading())
+      .catch((e) => {
+        wx.hideLoading()
+        toast(e.message)
+      })
   },
 
   recognizeImage() {
@@ -215,9 +340,14 @@ Page({
       if (!path) return
       wx.showLoading({ title: '识别中，约十几秒', mask: true })
       upload(path, '/api/recipe/recognize/image')
-        .then((draft) => this.applyDraft(draft))
-        .catch((e) => toast(e.message))
-        .then(() => wx.hideLoading())
+        .then((draft) => {
+          wx.hideLoading()
+          this.applyDraft(draft)
+        })
+        .catch((e) => {
+          wx.hideLoading()
+          toast(e.message)
+        })
     })
   },
 
@@ -254,7 +384,7 @@ Page({
         wx.removeStorageSync(DRAFT_KEY)
         if (again) {
           // 连续添加：清空表单留在当前页，方便一口气录入多道菜
-          this.setData({ form: emptyForm(), saving: false })
+          this.setData({ form: emptyForm(), mealChips: mealChips([]), saving: false })
           wx.showToast({ title: pending ? '已保存，审核通过后会出现在广场' : '已保存，继续添加下一道', icon: 'none' })
         } else {
           // 标记已保存，离开页面时就不会再把这份内容存成草稿

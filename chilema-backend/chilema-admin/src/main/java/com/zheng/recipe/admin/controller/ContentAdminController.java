@@ -108,9 +108,10 @@ public class ContentAdminController {
 
     @GetMapping("/meals")
     @RequirePermission(AdminPermission.MEAL)
-    public Result<PageVO<AdminMealVO>> meals(@RequestParam(required = false) String keyword,
+    public Result<PageVO<AdminMealVO>> meals(@RequestParam(required = false) String status,
+                                             @RequestParam(required = false) String keyword,
                                              @RequestParam(defaultValue = "1") Integer page) {
-        return Result.ok(contentAdminService.listMeals(keyword, page));
+        return Result.ok(contentAdminService.listMeals(status, keyword, page));
     }
 
     @GetMapping("/users")
