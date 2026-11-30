@@ -39,6 +39,7 @@
       <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 1}}" class="tag tag-private">审核中，通过后出现在广场</view>
       <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 2}}" class="tag tag-down">已被下架</view>
       <view wx:if="{{recipe.mine && !recipe.publicFlag}}" class="tag tag-private">仅自己可见</view>
+      <view wx:if="{{recipe.importSource}}" class="tag tag-private">来自{{recipe.importSource}}</view>
     </view>
     <view wx:if="{{!recipe.mine && recipe.authorName}}" class="author" bindtap="openAuthor">
       <view class="avatar author-avatar">
@@ -51,6 +52,7 @@
     <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 2 && recipe.auditRemark}}" class="down-reason">下架原因：{{recipe.auditRemark}}。修改后重新保存，会再次提交审核。</view>
     <view wx:if="{{recipe.sourceAuthor}}" class="tiny source">改编自 {{recipe.sourceAuthor}} 的菜谱</view>
     <view wx:if="{{recipe.remark}}" class="remark muted">{{recipe.remark}}</view>
+    <view wx:if="{{recipe.mine && recipe.importedImage}}" class="own-photo">成品图是从{{recipe.importSource || '其他平台'}}导入的。做过之后拍一张换上，这道菜就能公开到广场了。</view>
   </view>
 
   <view wx:if="{{recipe.ingredients.length}}" class="card">
@@ -74,6 +76,17 @@
       </view>
     </view>
   </view>
+
+  <!-- 导入或识别时的原文，只有自己能看到，用来核对整理得对不对 -->
+  <view wx:if="{{recipe.sourceText}}" class="card">
+    <view class="steps-head" bindtap="toggleSource">
+      <view class="section-title steps-title">原文</view>
+      <view class="cook-entry">{{showSource ? '收起' : '展开核对'}}</view>
+    </view>
+    <text wx:if="{{showSource}}" class="source-text muted" user-select>{{recipe.sourceText}}</text>
+  </view>
+
+  <view wx:if="{{recipe.importSource}}" class="copyright">内容整理自{{recipe.importSource}}，版权归原作者所有。如有侵权，请在“我的 - 意见反馈”里联系我们删除。</view>
 
   <view wx:if="{{recipe.mine && !recipe.ingredients.length && !recipe.steps.length}}" class="empty">
     <view>这道菜只记了菜名</view>

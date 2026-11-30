@@ -169,3 +169,25 @@
   color: var(--primary);
   font-size: 26rpx;
 }
+
+/* 导入的菜谱：提醒换成自己的照片、原文、版权说明 */
+.own-photo {
+  margin-top: 20rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 12rpx;
+  background: #FFF6DB;
+  color: #C98A00;
+  font-size: 24rpx;
+}
+.source-text {
+  display: block;
+  margin-top: 16rpx;
+  white-space: pre-wrap;
+  font-size: 26rpx;
+}
+.copyright {
+  padding: 8rpx 48rpx 0;
+  text-align: center;
+  font-size: 22rpx;
+  color: var(--text-3);
+}

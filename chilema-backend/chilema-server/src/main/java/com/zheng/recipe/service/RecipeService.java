@@ -76,6 +76,8 @@ public class RecipeService {
     /** 广场排序方式：最多人收录。其余取值一律按最新排序 */
     private static final String SORT_HOT = "hot";
 
+    private static final String IMPORTED_IMAGE_TIP = "成品图里有从其他平台导入的图片，换成自己拍的照片后才能公开";
+
     private static final String BATCH_PUBLISH = "publish";
     private static final String BATCH_UNPUBLISH = "unpublish";
     private static final String BATCH_DELETE = "delete";
@@ -130,6 +132,13 @@ public class RecipeService {
             String mealTypes = MEAL_TYPES.stream().filter(request.getMealTypes()::contains).collect(Collectors.joining(","));
             recipe.setMealTypes(mealTypes.isEmpty() ? "" : "," + mealTypes + ",");
         }
+        // 2.4 导入来源和原文：不传表示不修改。表情符号是 4 字节字符，有的库表存不了，统一去掉
+        if (request.getImportSource() != null) {
+            recipe.setImportSource(request.getImportSource().trim());
+        }
+        if (request.getSourceText() != null) {
+            recipe.setSourceText(request.getSourceText().replaceAll("[\\x{10000}-\\x{10FFFF}]", "").trim());
+        }
         // 2.3 食材和步骤：丢弃空行
         List<IngredientDTO> ingredients = request.getIngredients() == null ? new ArrayList<>()
                 : request.getIngredients().stream()
@@ -164,10 +173,14 @@ public class RecipeService {
         if (wantPublic) {
             // 4.1 被限制的用户不能公开
             assertCanPublish(userId);
-            // 4.2 需要人工审核的进入待审核状态
+            // 4.2 成品图里还有从其他平台导入的图片时不能公开：那是别人的图，自己留着看可以，不能再往外传播
+            if (images.stream().anyMatch(FileService::hasImported)) {
+                throw new BizException(IMPORTED_IMAGE_TIP);
+            }
+            // 4.3 需要人工审核的进入待审核状态
             auditStatus = auditStatusWhenPublish(auditStatus, checkResult);
         }
-        // 4.3 取消公开时保留原审核状态，这样被下架过的菜谱再次公开时仍需审核
+        // 4.4 取消公开时保留原审核状态，这样被下架过的菜谱再次公开时仍需审核
         recipe.setPublicFlag(wantPublic ? PUBLIC_YES : PUBLIC_NO);
         recipe.setAuditStatus(auditStatus);
 
@@ -222,12 +235,17 @@ public class RecipeService {
                     countPublished(result, auditStatus);
                     continue;
                 }
-                // 4.2 食材和步骤存的是 JSON，里面就是用户写的文字，直接整段送检
+                // 4.2 成品图里还有从其他平台导入的图片的不公开，单独告诉用户
+                if (FileService.hasImported(recipe.getImages())) {
+                    result.getImportedNames().add(recipe.getName());
+                    continue;
+                }
+                // 4.3 食材和步骤存的是 JSON，里面就是用户写的文字，直接整段送检
                 String text = recipe.getName() + "\n" + recipe.getIngredients() + "\n" + recipe.getSteps()
                         + "\n" + (recipe.getRemark() == null ? "" : recipe.getRemark());
                 ContentSecurityService.TextResult checkResult = contentSecurityService.checkText(userId, text);
                 if (checkResult == ContentSecurityService.TextResult.RISKY) {
-                    // 4.3 违规的这一道不公开，其余继续处理，最后一起告诉用户
+                    // 4.4 违规的这一道不公开，其余继续处理，最后一起告诉用户
                     result.getFailedNames().add(recipe.getName());
                     continue;
                 }
@@ -610,6 +628,8 @@ public class RecipeService {
         vo.setFavoriteCount(recipe.getFavoriteCount() == null ? 0 : recipe.getFavoriteCount());
         vo.setSourceRecipeId(recipe.getSourceRecipeId());
         vo.setSourceAuthor(recipe.getSourceAuthor());
+        vo.setImportSource(recipe.getImportSource());
+        vo.setImportedImage(FileService.hasImported(recipe.getImages()));
         vo.setMealTypes(StringUtils.hasText(recipe.getMealTypes())
                 ? Arrays.stream(recipe.getMealTypes().split(",")).filter(StringUtils::hasText).collect(Collectors.toList())
                 : Collections.<String>emptyList());
@@ -643,6 +663,10 @@ public class RecipeService {
             vo.setIngredients(ingredients);
             vo.setSteps(steps);
             vo.setRemark(recipe.getRemark());
+            // 原文是给作者自己核对用的，别人看不到
+            if (recipe.getUserId().equals(currentUserId)) {
+                vo.setSourceText(recipe.getSourceText());
+            }
             // 支持多张成品图之前保存的菜谱只有封面，把封面当作唯一的一张图返回
             vo.setImages(images.isEmpty() && StringUtils.hasText(recipe.getCoverUrl())
                     ? Collections.singletonList(recipe.getCoverUrl()) : images);

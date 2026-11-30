@@ -7,7 +7,9 @@ Page({
     loadFailed: false,
     forking: false,
     // 多张成品图时当前滑到第几张，从 0 开始
-    heroIndex: 0
+    heroIndex: 0,
+    // 是否展开导入时的原文
+    showSource: false
   },
 
   onLoad(options) {
@@ -41,6 +43,10 @@ Page({
   openAuthor() {
     const recipe = this.data.recipe
     wx.navigateTo({ url: `/pages/author/index?id=${recipe.authorId}&name=${encodeURIComponent(recipe.authorName)}` })
+  },
+
+  toggleSource() {
+    this.setData({ showSource: !this.data.showSource })
   },
 
   onCook() {

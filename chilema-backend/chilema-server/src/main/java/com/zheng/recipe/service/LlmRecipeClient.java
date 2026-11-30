@@ -26,7 +26,7 @@ import java.util.List;
 
 /**
  * @className LlmRecipeClient
- * @description 调用国内大模型（通义千问等提供 OpenAI 兼容接口的服务）把一段文字或一张图片整理成菜谱草稿
+ * @description 调用国内大模型（通义千问等提供 OpenAI 兼容接口的服务）把一段文字或几张图片整理成菜谱草稿
  * @author zhengchaoqun
  * @date 2026/11/30 15:57
  */
@@ -43,7 +43,6 @@ public class LlmRecipeClient {
     private static final int MAX_ROWS = 50;
 
     private static final int CONNECT_TIMEOUT_MILLIS = 10000;
-    private static final int READ_TIMEOUT_MILLIS = 60000;
 
     /** 告诉模型按什么格式回答。不依赖各家不完全一致的"JSON 模式"，直接在指令里写清楚 */
     private static final String FORMAT_PROMPT = "\n只输出一个 JSON 对象，不要输出任何其他文字，也不要用代码块包起来。格式：\n"
@@ -64,26 +63,27 @@ public class LlmRecipeClient {
     /**
      * @param systemPrompt 对模型的总体要求
      * @param userText     这一次要整理的内容或说明
-     * @param imageBase64  图片内容，只识别文字时传 null
-     * @param imageMime    图片类型，例如 image/jpeg
+     * @param images       图片，每张是一个 data:image/...;base64,... 形式的字符串；只识别文字时传空列表
+     * @param readTimeoutMillis 最多等模型多久。调用方后面还有别的事要做时传短一些，免得整个请求超时
      * @return 整理出的草稿；内容不是菜谱时菜名为空串。调用失败时抛出 BizException
      */
-    public RecipeDraft recognize(String systemPrompt, String userText, String imageBase64, String imageMime) {
+    public RecipeDraft recognize(String systemPrompt, String userText, List<String> images, int readTimeoutMillis) {
         AppProperties.Llm llm = appProperties.getLlm();
 
         // 1. 组装请求。带图片时用看图模型，图片以内嵌的方式放在文字说明前面
         ObjectNode body = objectMapper.createObjectNode();
-        body.put("model", imageBase64 == null ? llm.getTextModel() : llm.getVisionModel());
+        body.put("model", images.isEmpty() ? llm.getTextModel() : llm.getVisionModel());
         body.put("temperature", 0.1);
         ArrayNode messages = body.putArray("messages");
         messages.addObject().put("role", "system").put("content", systemPrompt + FORMAT_PROMPT);
         ObjectNode user = messages.addObject().put("role", "user");
-        if (imageBase64 == null) {
+        if (images.isEmpty()) {
             user.put("content", userText);
         } else {
             ArrayNode content = user.putArray("content");
-            content.addObject().put("type", "image_url")
-                    .putObject("image_url").put("url", "data:" + imageMime + ";base64," + imageBase64);
+            for (String image : images) {
+                content.addObject().put("type", "image_url").putObject("image_url").put("url", image);
+            }
             content.addObject().put("type", "text").put("text", userText);
         }
 
@@ -94,7 +94,7 @@ public class LlmRecipeClient {
             HttpURLConnection connection = (HttpURLConnection) new URL(baseUrl + "/chat/completions").openConnection();
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
-            connection.setReadTimeout(READ_TIMEOUT_MILLIS);
+            connection.setReadTimeout(readTimeoutMillis);
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setRequestProperty("Authorization", "Bearer " + llm.getApiKey());

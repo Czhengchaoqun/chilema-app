@@ -9,6 +9,7 @@ import com.zheng.recipe.dto.ImportLinkRequest;
 import com.zheng.recipe.dto.RecipeDraft;
 import com.zheng.recipe.dto.RecipeSaveRequest;
 import com.zheng.recipe.dto.RecipeVO;
+import com.zheng.recipe.dto.RecognizeImagesRequest;
 import com.zheng.recipe.dto.RecognizeTextRequest;
 import com.zheng.recipe.dto.ReportRequest;
 import com.zheng.recipe.service.RecipeImportService;
@@ -134,7 +135,13 @@ public class RecipeController {
         return Result.ok(recipeImportService.importFromLink(request.getText()));
     }
 
-    /** 拍照/截图识别：只返回草稿，不落库 */
+    /** 多张截图合并识别成一道菜：只返回草稿，不落库 */
+    @PostMapping("/recognize/images")
+    public Result<RecipeDraft> recognizeImages(@Validated @RequestBody RecognizeImagesRequest request) {
+        return Result.ok(recipeRecognizeService.recognizeImages(request.getImages()));
+    }
+
+    /** 拍照/截图识别（单张）：只返回草稿，不落库 */
     @PostMapping("/recognize/image")
     public Result<RecipeDraft> recognizeImage(@RequestParam("file") MultipartFile file) {
         return Result.ok(recipeRecognizeService.recognizeImage(file));

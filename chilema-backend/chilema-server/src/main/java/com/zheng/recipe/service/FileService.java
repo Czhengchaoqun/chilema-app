@@ -39,6 +39,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FileService {
 
+    /** 从其他平台转存来的图片，文件名带这个前缀。这类图片不是用户自己拍的，含有它的菜谱不能公开到广场 */
+    private static final String IMPORTED_PREFIX = "imp_";
+
     private static final Set<String> ALLOWED_EXT = new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "webp"));
 
     private final AppProperties appProperties;
@@ -61,7 +64,7 @@ public class FileService {
 
         // 2. 保存并返回访问地址
         try (InputStream in = file.getInputStream()) {
-            return saveImage(in, ext);
+            return saveImage(in, ext, false);
         } catch (IOException e) {
             log.error("读取上传的图片失败", e);
             throw new BizException("图片上传失败，请重试");
@@ -72,12 +75,13 @@ public class FileService {
      * 把一张图片的内容存到上传目录，返回访问地址。用户上传和"链接导入时转存图片"都走这里，
      * 所以两种来源的图片都会送去做内容安全检测
      *
-     * @param ext 扩展名，调用方必须已确认是允许的图片格式
+     * @param ext      扩展名，调用方必须已确认是允许的图片格式
+     * @param imported 是否是从其他平台转存来的图片
      */
-    public String saveImage(InputStream in, String ext) {
-        // 1. 按日期分目录保存，文件名由服务端生成
+    public String saveImage(InputStream in, String ext, boolean imported) {
+        // 1. 按日期分目录保存，文件名由服务端生成。转存来的图片在文件名上做标记
         String day = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-        String fileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
+        String fileName = (imported ? IMPORTED_PREFIX : "") + UUID.randomUUID().toString().replace("-", "") + "." + ext;
         Path target = Paths.get(appProperties.getUpload().getDir()).toAbsolutePath().normalize()
                 .resolve(day).resolve(fileName);
         try {
@@ -98,6 +102,13 @@ public class FileService {
         // 3. 提交内容安全检测（异步出结果，违规的图片会在回调时被删除）
         contentSecurityService.submitImageCheck(UserContext.currentUserId(), url, day + "/" + fileName);
         return url;
+    }
+
+    /**
+     * 一个图片地址、或存着多个图片地址的 JSON 里，是否有从其他平台转存来的图片
+     */
+    public static boolean hasImported(String urls) {
+        return urls != null && urls.contains("/" + IMPORTED_PREFIX);
     }
 
     /**

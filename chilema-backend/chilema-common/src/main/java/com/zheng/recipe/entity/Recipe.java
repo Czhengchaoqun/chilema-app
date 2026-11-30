@@ -64,6 +64,12 @@ public class Recipe {
     /** 适合哪一餐。多个用逗号分隔，首尾也各带一个逗号，例如 ",早餐,晚餐,"，这样用 LIKE '%,早餐,%' 就能准确筛出来 */
     private String mealTypes;
 
+    /** 从哪个平台导入的，例如"小红书"。自己录入的为空 */
+    private String importSource;
+
+    /** 导入或识别时的原文。整理成食材、步骤的过程可能有遗漏，留着原文供用户核对 */
+    private String sourceText;
+
     @TableLogic
     private Integer deleted;
 
