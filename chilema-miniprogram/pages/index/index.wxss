@@ -213,3 +213,69 @@
   background: #FDECEC;
   color: #D64545;
 }
+
+/* "添加菜谱"的选择面板 */
+.mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, .45);
+  z-index: 20;
+}
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 21;
+  background: #fff;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 32rpx 32rpx 16rpx;
+}
+.way {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: 24rpx 16rpx;
+  border-radius: 20rpx;
+}
+.way-hover {
+  background: var(--bg);
+}
+.way-icon {
+  flex-shrink: 0;
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 24rpx;
+  background: var(--primary-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.way-img {
+  width: 48rpx;
+  height: 48rpx;
+}
+.way-body {
+  flex: 1;
+  min-width: 0;
+}
+.way-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  margin-bottom: 4rpx;
+}
+.way-arrow {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: 40rpx;
+}
+.way-cancel {
+  margin-top: 8rpx;
+  padding: 24rpx 0;
+  border-top: 2rpx solid var(--line);
+  text-align: center;
+  color: var(--text-2);
+}

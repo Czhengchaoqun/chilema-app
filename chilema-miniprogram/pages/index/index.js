@@ -3,6 +3,12 @@ const { decorateRecipe } = require('../../utils/util')
 
 const ALL = '全部'
 
+// 添加菜谱的两种方式。mode 传给录入页，决定进去后先做什么
+const ADD_WAYS = [
+  { mode: 'manual', icon: '/images/add/write.svg', title: '手动录入', desc: '填个菜名就能保存，食材和做法可以以后再补' },
+  { mode: 'import', icon: '/images/add/import.svg', title: '智能导入', desc: '粘贴小红书链接或菜谱文字，也可以选截图识别' }
+]
+
 Page({
   data: {
     loaded: false,
@@ -19,7 +25,10 @@ Page({
     keyword: '',
     // 管理模式：勾选多道菜后批量公开、取消公开、发起点菜或删除
     managing: false,
-    selectedCount: 0
+    selectedCount: 0,
+    addWays: ADD_WAYS,
+    // 是否打开"添加菜谱"的选择面板
+    showAdd: false
   },
 
   onShow() {
@@ -29,6 +38,7 @@ Page({
   // 切到别的 tab 时退出管理模式，回来时不会停在半截的勾选状态
   onHide() {
     if (this.data.managing) this.exitManage()
+    if (this.data.showAdd) this.closeAdd()
   },
 
   onPullDownRefresh() {
@@ -106,13 +116,18 @@ Page({
     this.setChecked((r) => r.id === id ? !r.checked : r.checked)
   },
 
-  // 四种录入方式的统一入口
+  // 添加菜谱的统一入口：打开选择面板
   onAdd() {
-    const modes = ['quick', 'full', 'text', 'image']
-    wx.showActionSheet({
-      itemList: ['快速添加（菜名 + 照片）', '完整录入（食材、步骤）', '粘贴小红书链接或文字，自动导入', '拍照 / 截图，自动识别'],
-      success: (res) => wx.navigateTo({ url: '/pages/recipe-edit/index?mode=' + modes[res.tapIndex] })
-    })
+    this.setData({ showAdd: true })
+  },
+
+  closeAdd() {
+    this.setData({ showAdd: false })
+  },
+
+  onAddWay(e) {
+    this.closeAdd()
+    wx.navigateTo({ url: '/pages/recipe-edit/index?mode=' + e.currentTarget.dataset.mode })
   },
 
   goExplore() {
@@ -191,8 +206,9 @@ Page({
 
   showBatchResult(action, result) {
     const failed = result.failedNames || []
-    // 全部顺利时一句话提示就够；有待审核或失败的，用弹窗说清楚，避免用户以为都公开了
-    if (!failed.length && !result.pendingCount) {
+    const imported = result.importedNames || []
+    // 全部顺利时一句话提示就够；有待审核或没公开成的，用弹窗说清楚，避免用户以为都公开了
+    if (!failed.length && !imported.length && !result.pendingCount) {
       const text = { publish: '已公开', unpublish: '已取消公开', delete: '已删除' }[action]
       wx.showToast({ title: `${text} ${result.successCount} 道菜`, icon: 'none' })
       return
@@ -200,6 +216,7 @@ Page({
     const lines = []
     if (result.successCount) lines.push(`${result.successCount} 道已公开到广场。`)
     if (result.pendingCount) lines.push(`${result.pendingCount} 道需要审核，通过后会出现在广场。`)
+    if (imported.length) lines.push(`${imported.length} 道的成品图是从其他平台导入的，换成自己拍的照片后才能公开：${imported.join('、')}。`)
     if (failed.length) lines.push(`${failed.length} 道内容未通过检测，没有公开：${failed.join('、')}。`)
     wx.showModal({ title: '处理结果', content: lines.join('\n'), showCancel: false, confirmText: '知道了' })
   }

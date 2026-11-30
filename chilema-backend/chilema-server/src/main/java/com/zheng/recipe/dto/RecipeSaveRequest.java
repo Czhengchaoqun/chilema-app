@@ -45,6 +45,14 @@ public class RecipeSaveRequest {
     @Size(max = 500, message = "备注最多 500 个字")
     private String remark;
 
+    /** 从哪个平台导入的，例如"小红书"。自己录入的不传 */
+    @Size(max = 32, message = "来源平台过长")
+    private String importSource;
+
+    /** 导入或识别时的原文，供以后核对。不传表示不修改 */
+    @Size(max = 5000, message = "原文最多 5000 个字")
+    private String sourceText;
+
     /** 是否公开到广场，不传按不公开处理 */
     private Boolean publicFlag;
 }

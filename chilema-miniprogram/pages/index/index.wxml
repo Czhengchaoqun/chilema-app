@@ -60,6 +60,7 @@
         <view wx:if="{{item.publicFlag && item.auditStatus === 1}}" class="item-tag tag-source">审核中</view>
         <view wx:if="{{item.publicFlag && item.auditStatus === 2}}" class="item-tag tag-down">已被下架</view>
         <view wx:if="{{item.sourceAuthor}}" class="item-tag tag-source">来自 {{item.sourceAuthor}}</view>
+        <view wx:if="{{item.importSource}}" class="item-tag tag-source">来自{{item.importSource}}</view>
       </view>
     </view>
   </view>
@@ -67,6 +68,21 @@
 
 <view class="fab-space"></view>
 <view wx:if="{{!managing}}" class="fab" bindtap="onAdd">+</view>
+
+<!-- 添加菜谱：选择用哪种方式 -->
+<view wx:if="{{showAdd}}" class="mask" bindtap="closeAdd"></view>
+<view wx:if="{{showAdd}}" class="sheet">
+  <view class="section-title">添加菜谱</view>
+  <view wx:for="{{addWays}}" wx:key="mode" class="way" hover-class="way-hover" data-mode="{{item.mode}}" bindtap="onAddWay">
+    <view class="way-icon"><image class="way-img" src="{{item.icon}}" /></view>
+    <view class="way-body">
+      <view class="way-title">{{item.title}}</view>
+      <view class="tiny">{{item.desc}}</view>
+    </view>
+    <view class="way-arrow">›</view>
+  </view>
+  <view class="way-cancel" bindtap="closeAdd">取消</view>
+</view>
 
 <!-- 管理模式的批量操作栏 -->
 <view wx:if="{{managing}}" class="batch-bar">

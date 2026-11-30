@@ -79,7 +79,7 @@ Page({
   },
 
   goWrite() {
-    wx.navigateTo({ url: '/pages/recipe-edit/index?mode=full' })
+    wx.navigateTo({ url: '/pages/recipe-edit/index?mode=manual' })
   },
 
   goCreateMeal() {

@@ -11,9 +11,12 @@ const MEAL_TYPES = ['早餐', '午餐', '晚餐']
 const MAX_IMAGES = 9
 // 粘贴的内容里带有小红书的分享链接时，走"链接导入"；否则当作一段菜谱文字来识别
 const SHARE_LINK = /https?:\/\/[^\s]*(xhslink\.|xiaohongshu\.com)/
+// 截图识别一次最多选几张、每张转成文字后最长多少，与后端的限制保持一致
+const MAX_SHOTS = 4
+const MAX_SHOT_CHARS = 2800000
 
 function emptyForm() {
-  return { id: null, name: '', images: [], category: '', mealTypes: [], ingredients: [], steps: [], remark: '', publicFlag: false }
+  return { id: null, name: '', images: [], category: '', mealTypes: [], ingredients: [], steps: [], remark: '', publicFlag: false, importSource: '', sourceText: '' }
 }
 
 // 页面模板里没法判断"数组里有没有某一项"，所以把选中的用餐时段转成带选中状态的列表给页面用
@@ -29,10 +32,11 @@ Page({
     maxImages: MAX_IMAGES,
     // 正在拖动的成品图现在排在第几张，-1 表示没有在拖
     dragIndex: -1,
-    // 是否展开食材、步骤、备注。快速添加时默认收起，只需要菜名
+    // 是否展开食材、步骤、备注。手动录入时默认收起，只需要菜名
     showMore: false,
     showPaste: false,
     pasteText: '',
+    maxShots: MAX_SHOTS,
     saving: false
   },
 
@@ -50,7 +54,9 @@ Page({
             ingredients: r.ingredients,
             steps: r.steps.map((s) => ({ text: s.text || '', imageUrl: s.imageUrl || '' })),
             remark: r.remark || '',
-            publicFlag: r.publicFlag
+            publicFlag: r.publicFlag,
+            importSource: r.importSource || '',
+            sourceText: r.sourceText || ''
           },
           mealChips: mealChips(r.mealTypes || []),
           showMore: true
@@ -102,17 +108,9 @@ Page({
     }
   },
 
-  // 按入口选择的录入方式做初始动作
+  // 按入口选择的添加方式做初始动作。手动录入不需要额外动作，直接填表单
   startMode(mode) {
-    if (mode === 'full') {
-      this.setData({ showMore: true })
-      this.addIngredient()
-      this.addStep()
-    } else if (mode === 'text') {
-      this.setData({ showPaste: true })
-    } else if (mode === 'image') {
-      this.recognizeImage()
-    }
+    if (mode === 'import') this.openPaste()
   },
 
   // ---------- 基本信息 ----------
@@ -332,11 +330,12 @@ Page({
     }
     // 链接导入要打开对方页面并转存图片，比识别文字慢一些，提示语也不一样
     const isLink = SHARE_LINK.test(text)
-    wx.showLoading({ title: isLink ? '导入中，约十几秒' : '识别中', mask: true })
+    wx.showLoading({ title: isLink ? '导入中，约二十秒' : '识别中', mask: true })
     request({ url: isLink ? '/api/recipe/import/link' : '/api/recipe/recognize/text', method: 'POST', data: { text }, timeout: TIMEOUT_SLOW })
       .then((draft) => {
         wx.hideLoading()
-        this.applyDraft(draft)
+        // 粘贴的是文字时，这段文字本身就是原文
+        this.applyDraft(draft, isLink ? '' : text)
         this.setData({ showPaste: false, pasteText: '' })
       })
       .catch((e) => {
@@ -345,14 +344,34 @@ Page({
       })
   },
 
+  // 选一张或几张截图，合在一起识别成一道菜。视频里的配料和步骤常分在几个画面里，所以允许多选
   recognizeImage() {
-    chooseImage().then((path) => {
-      if (!path) return
+    chooseImages(MAX_SHOTS).then((paths) => {
+      if (!paths.length) return
+      // 1. 把每张图读成一段文字，和识别请求一起发给后端
+      const fs = wx.getFileSystemManager()
+      let images
+      try {
+        images = paths.map((path) => {
+          const ext = (path.split('.').pop() || '').toLowerCase()
+          const type = ['png', 'gif', 'webp'].indexOf(ext) >= 0 ? ext : 'jpeg'
+          return `data:image/${type};base64,` + fs.readFileSync(path, 'base64')
+        })
+      } catch (e) {
+        toast('图片读取失败，请重试')
+        return
+      }
+      if (images.some((image) => image.length > MAX_SHOT_CHARS)) {
+        toast('图片太大了，请选择 2MB 以内的图片')
+        return
+      }
+      // 2. 识别
       wx.showLoading({ title: '识别中，约十几秒', mask: true })
-      upload(path, '/api/recipe/recognize/image')
+      request({ url: '/api/recipe/recognize/images', method: 'POST', data: { images }, timeout: TIMEOUT_SLOW })
         .then((draft) => {
           wx.hideLoading()
           this.applyDraft(draft)
+          this.setData({ showPaste: false })
         })
         .catch((e) => {
           wx.hideLoading()
@@ -361,8 +380,9 @@ Page({
     })
   },
 
-  // 把识别或导入的结果回填到表单，由用户检查修改后再保存。带了图片就用带来的，没带就保留已经选好的
-  applyDraft(draft) {
+  // 把识别或导入的结果回填到表单，由用户检查修改后再保存。带了图片就用带来的，没带就保留已经选好的。
+  // sourceText：结果里没带原文时用它当原文
+  applyDraft(draft, sourceText) {
     const category = this.data.categories.indexOf(draft.category) >= 0 ? draft.category : ''
     const images = draft.images && draft.images.length ? draft.images : this.data.form.images
     this.setData({
@@ -372,6 +392,8 @@ Page({
       'form.ingredients': (draft.ingredients || []).map((i) => ({ name: i.name || '', amount: i.amount || '' })),
       'form.steps': (draft.steps || []).map((text) => ({ text, imageUrl: '' })),
       'form.remark': draft.remark || '',
+      'form.importSource': draft.importSource || '',
+      'form.sourceText': draft.sourceText || sourceText || '',
       showMore: true
     })
     wx.showToast({ title: '已填好，请检查后保存', icon: 'none' })

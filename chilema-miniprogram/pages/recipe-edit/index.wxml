@@ -1,9 +1,13 @@
 <page-meta page-style="{{dragIndex >= 0 ? 'overflow: hidden;' : ''}}" />
 <!-- 上面这一行：拖动成品图排序时锁住页面滚动，否则手指上下移动会带着整页一起滚。它必须是页面的第一个节点，所以说明写在它后面 -->
 
-<view wx:if="{{!form.id}}" class="smart">
-  <button class="smart-btn" bindtap="openPaste">粘贴链接或文字</button>
-  <button class="smart-btn" bindtap="recognizeImage">拍照 / 截图识别</button>
+<view wx:if="{{!form.id}}" class="smart" hover-class="smart-hover" bindtap="openPaste">
+  <image class="smart-icon" src="/images/add/import.svg" />
+  <view class="smart-body">
+    <view class="smart-title">智能导入</view>
+    <view class="smart-desc">粘贴小红书链接或菜谱文字，也可以选截图识别</view>
+  </view>
+  <view class="smart-arrow">›</view>
 </view>
 
 <view class="card">
@@ -38,6 +42,7 @@
   <view class="public-text">
     <view>公开到广场</view>
     <view class="tiny">打开后所有人都能看到这道菜，也可以复制到自己的菜谱里</view>
+    <view wx:if="{{form.importSource}}" class="tiny import-tip">从{{form.importSource}}导入的图片不能公开，换成自己拍的照片后才可以</view>
   </view>
   <switch checked="{{form.publicFlag}}" color="#F26B3A" bindchange="onPublic" />
 </view>
@@ -83,14 +88,19 @@
   <button class="btn btn-primary" disabled="{{saving}}" data-again="0" bindtap="save">保存</button>
 </view>
 
-<!-- 粘贴文字识别弹层 -->
+<!-- 智能导入弹层：粘贴链接或文字，或者改用截图 -->
 <view wx:if="{{showPaste}}" class="mask" bindtap="closePaste"></view>
 <view wx:if="{{showPaste}}" class="sheet">
   <view class="sheet-head">
-    <view class="section-title sheet-title">粘贴导入</view>
+    <view class="section-title sheet-title">智能导入</view>
     <view class="sheet-link" bindtap="readClipboard">读取剪贴板</view>
   </view>
   <textarea class="paste" placeholder="小红书：点“分享”再点“复制链接”，回来点右上角“读取剪贴板”。也可以直接贴一段菜谱文字，会自动拆成食材和步骤" placeholder-class="tiny" maxlength="5000" value="{{pasteText}}" bindinput="onPasteInput" fixed />
+  <view class="shot" hover-class="smart-hover" bindtap="recognizeImage">
+    <image class="shot-icon" src="/images/add/camera.svg" />
+    <view class="shot-text">没有链接？拍照或选截图识别<text class="tiny">　最多 {{maxShots}} 张，会合成一道菜</text></view>
+    <view class="smart-arrow">›</view>
+  </view>
   <view class="sheet-actions">
     <button class="btn btn-plain" bindtap="closePaste">取消</button>
     <button class="btn btn-primary" bindtap="recognizeText">导入</button>

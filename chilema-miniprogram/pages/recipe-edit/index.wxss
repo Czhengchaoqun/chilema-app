@@ -1,17 +1,62 @@
+/* 新增菜谱时顶部的"智能导入"入口 */
 .smart {
   display: flex;
+  align-items: center;
   gap: 20rpx;
-  padding: 24rpx 24rpx 0;
-}
-.smart-btn {
-  flex: 1;
-  height: 80rpx;
-  line-height: 80rpx;
-  border-radius: 20rpx;
+  margin: 24rpx 24rpx 0;
+  padding: 24rpx;
+  border-radius: 24rpx;
   background: var(--primary-light);
+}
+.smart-hover {
+  opacity: .7;
+}
+.smart-icon {
+  flex-shrink: 0;
+  width: 48rpx;
+  height: 48rpx;
+}
+.smart-body {
+  flex: 1;
+  min-width: 0;
+}
+.smart-title {
   color: var(--primary);
-  font-size: 28rpx;
+  font-size: 30rpx;
   font-weight: 600;
+}
+.smart-desc {
+  margin-top: 4rpx;
+  color: var(--text-2);
+  font-size: 24rpx;
+}
+.smart-arrow {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: 40rpx;
+}
+/* 导入弹层里"改用截图识别"的一行 */
+.shot {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 20rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 16rpx;
+  background: var(--bg);
+}
+.shot-icon {
+  flex-shrink: 0;
+  width: 40rpx;
+  height: 40rpx;
+}
+.shot-text {
+  flex: 1;
+  min-width: 0;
+}
+.import-tip {
+  margin-top: 8rpx;
+  color: #C98A00;
 }
 
 /* 成品图：每行三张的方格，最后一格是"添加" */

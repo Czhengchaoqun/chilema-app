@@ -17,4 +17,10 @@ public class RecipeImportVO extends RecipeDraft {
 
     /** 已经转存到本服务的成品图地址，第一张作为封面 */
     private List<String> images;
+
+    /** 来源平台，例如"小红书" */
+    private String importSource;
+
+    /** 笔记的标题和正文原文，保存菜谱时一并存下，供以后核对 */
+    private String sourceText;
 }

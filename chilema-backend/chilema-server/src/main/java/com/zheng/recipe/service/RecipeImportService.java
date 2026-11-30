@@ -19,6 +19,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -56,6 +57,14 @@ public class RecipeImportService {
     /** 最多转存几张图，与一道菜谱最多能放的成品图数量一致 */
     private static final int MAX_IMAGES = 9;
 
+    /** 交给看图模型读的配图：单张和合计的大小上限。太大的不给模型看，只转存 */
+    private static final int MAX_MODEL_IMAGE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_MODEL_TOTAL_BYTES = 6 * 1024 * 1024;
+
+    private static final String SOURCE_NAME = "小红书";
+
+    private static final int MAX_SOURCE_TEXT = 5000;
+
     private static final String STATE_MARK = "window.__INITIAL_STATE__=";
 
     private final RecipeRecognizeService recipeRecognizeService;
@@ -87,23 +96,28 @@ public class RecipeImportService {
         String desc = note.path("desc").asText("");
         String author = note.path("user").path("nickName").asText(note.path("user").path("nickname").asText(""));
 
-        // 4. 把标题和正文整理成菜名、食材、步骤：配了大模型用大模型，否则按规则拆分。标题放在第一行，规则拆分时会把它当菜名
         if (!StringUtils.hasText(title) && !StringUtils.hasText(desc)) {
             throw new BizException("这条笔记没有文字内容，没法导入");
         }
-        RecipeDraft draft = recipeRecognizeService.recognizeText(title + "\n" + desc);
 
-        // 5. 转存图片。原图地址带有效期，过一阵就打不开，所以要存一份到自己的服务里；个别图片失败不影响导入
+        // 4. 转存图片。原图地址带有效期，过一阵就打不开，所以要存一份到自己的服务里；个别图片失败不影响导入。
+        //    转存的同时把图片内容留一份（modelImages），下一步交给看图模型读图上的字
         List<String> images = new ArrayList<>();
+        List<String> modelImages = new ArrayList<>();
+        int[] modelBytes = {0};
         for (JsonNode image : note.path("imageList")) {
             if (images.size() >= MAX_IMAGES) {
                 break;
             }
-            String saved = copyImage(image.path("url").asText(""));
+            String saved = copyImage(image.path("url").asText(""), modelImages, modelBytes);
             if (saved != null) {
                 images.add(saved);
             }
         }
+
+        // 5. 把标题、正文和配图整理成菜名、食材、步骤：配了大模型用大模型，否则按规则拆分。标题放在第一行，规则拆分时会把它当菜名
+        String sourceText = title + "\n" + desc;
+        RecipeDraft draft = recipeRecognizeService.recognizeNote(sourceText, modelImages);
 
         // 6. 备注里注明出处
         String source = "来自小红书" + (StringUtils.hasText(author) ? " @" + author : "") + " 的笔记";
@@ -116,6 +130,10 @@ public class RecipeImportService {
         vo.setSteps(draft.getSteps());
         vo.setRemark(remark.length() > 500 ? remark.substring(remark.length() - 500) : remark);
         vo.setImages(images);
+        // 7. 带上来源平台和原文，保存菜谱时一起存下。表情符号是 4 字节字符，有的库表存不了，统一去掉
+        vo.setImportSource(SOURCE_NAME);
+        sourceText = sourceText.replaceAll("[\\x{10000}-\\x{10FFFF}]", "").trim();
+        vo.setSourceText(sourceText.length() > MAX_SOURCE_TEXT ? sourceText.substring(0, MAX_SOURCE_TEXT) : sourceText);
         return vo;
     }
 
@@ -191,8 +209,13 @@ public class RecipeImportService {
         return null;
     }
 
-    /** 下载一张笔记图片并存到本服务，返回新的地址；下载不了时返回 null */
-    private String copyImage(String url) {
+    /**
+     * 下载一张笔记图片并存到本服务，返回新的地址；下载不了时返回 null
+     *
+     * @param modelImages 交给看图模型的图片，下载成功且大小没超限时把这张加进去
+     * @param modelBytes  已经加进 modelImages 的图片合计多少字节，只有一个元素，用数组是为了能在这里累加
+     */
+    private String copyImage(String url, List<String> modelImages, int[] modelBytes) {
         if (!hostAllowed(url, IMAGE_HOSTS)) {
             return null;
         }
@@ -208,7 +231,12 @@ public class RecipeImportService {
             try (InputStream in = connection.getInputStream()) {
                 data = readLimited(in, MAX_IMAGE_BYTES);
             }
-            return fileService.saveImage(new ByteArrayInputStream(data), ext);
+            String saved = fileService.saveImage(new ByteArrayInputStream(data), ext, true);
+            if (data.length <= MAX_MODEL_IMAGE_BYTES && modelBytes[0] + data.length <= MAX_MODEL_TOTAL_BYTES) {
+                modelBytes[0] += data.length;
+                modelImages.add("data:image/" + ("jpg".equals(ext) ? "jpeg" : ext) + ";base64," + Base64.getEncoder().encodeToString(data));
+            }
+            return saved;
         } catch (IOException | BizException e) {
             log.warn("转存图片失败, url={}", url, e);
             return null;

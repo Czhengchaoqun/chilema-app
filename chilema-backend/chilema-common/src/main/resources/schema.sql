@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS t_recipe (
     favorite_count   INT     NOT NULL DEFAULT 0,
     images           TEXT,
     meal_types       VARCHAR(64),
+    import_source    VARCHAR(32),
+    source_text      TEXT,
     deleted     TINYINT      NOT NULL DEFAULT 0,
     create_time DATETIME     NOT NULL,
     update_time DATETIME     NOT NULL,
@@ -47,6 +49,8 @@ ALTER TABLE t_user ADD COLUMN status TINYINT NOT NULL DEFAULT 0;
 ALTER TABLE t_recipe ADD COLUMN favorite_count INT NOT NULL DEFAULT 0;
 ALTER TABLE t_recipe ADD COLUMN images TEXT;
 ALTER TABLE t_recipe ADD COLUMN meal_types VARCHAR(64);
+ALTER TABLE t_recipe ADD COLUMN import_source VARCHAR(32);
+ALTER TABLE t_recipe ADD COLUMN source_text TEXT;
 
 CREATE TABLE IF NOT EXISTS t_meal (
     id          BIGINT AUTO_INCREMENT PRIMARY KEY,

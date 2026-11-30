@@ -134,7 +134,7 @@ Page({
 
   // 首页的两个快捷入口：新用户不用先找到对应的 tab 就能开始用
   onWrite() {
-    wx.navigateTo({ url: '/pages/recipe-edit/index?mode=quick' })
+    wx.navigateTo({ url: '/pages/recipe-edit/index?mode=manual' })
   },
 
   onCreateMeal() {

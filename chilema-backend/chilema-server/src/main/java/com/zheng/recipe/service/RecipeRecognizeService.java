@@ -20,11 +20,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * @className RecipeRecognizeService
@@ -39,6 +42,19 @@ public class RecipeRecognizeService {
 
     /** Claude 单张图片 base64 前的大小上限约 5MB，留一点余量 */
     private static final long MAX_IMAGE_BYTES = 4L * 1024 * 1024;
+
+    private static final List<String> IMAGE_EXT = Arrays.asList("jpg", "jpeg", "png", "gif", "webp");
+
+    private static final Pattern DATA_URL = Pattern.compile("data:image/(jpeg|png|gif|webp);base64,([A-Za-z0-9+/=]+)");
+
+    /** 等大模型回答的最长时间。小程序和网关都是 70 秒超时，要留出余量 */
+    private static final int LLM_TIMEOUT_MILLIS = 60000;
+
+    /** 图文一起识别时等得短一些：它失败后还要再用文字识别一次，两次加起来不能超过上面的 70 秒 */
+    private static final int NOTE_TIMEOUT_MILLIS = 40000;
+
+    private static final String NOTE_PROMPT = "下面是一篇笔记的标题和正文，前面的图片是它的配图。"
+            + "配图上常写着正文里没有的用量、火候和处理方法，这些也算原文，请结合图片和正文一起整理；没有文字的图片忽略。\n\n";
 
     private static final String SYSTEM_PROMPT = "你是菜谱小程序的录入助手。用户会给你一段从别处复制的菜谱文字，或一张菜谱截图/照片。"
             + "请把其中的菜谱整理成结构化数据，供用户在表单里确认后保存。\n"
@@ -62,7 +78,8 @@ public class RecipeRecognizeService {
         if (llmRecipeClient.available()) {
             RecipeDraft draft = null;
             try {
-                draft = llmRecipeClient.recognize(SYSTEM_PROMPT, "请整理下面这段菜谱文字：\n\n" + text, null, null);
+                draft = llmRecipeClient.recognize(SYSTEM_PROMPT, "请整理下面这段菜谱文字：\n\n" + text,
+                        Collections.<String>emptyList(), LLM_TIMEOUT_MILLIS);
             } catch (BizException e) {
                 log.warn("大模型识别文字失败，改用规则拆分");
             }
@@ -86,6 +103,28 @@ public class RecipeRecognizeService {
         return draft;
     }
 
+    /**
+     * 整理一篇图文笔记。这类笔记常把用量、火候写在配图上，正文里反而没有，所以把配图和正文一起交给看图模型
+     *
+     * @param text   笔记的标题和正文
+     * @param images 笔记的配图，每张是一个 data:image/...;base64,... 形式的字符串，可以为空
+     */
+    public RecipeDraft recognizeNote(String text, List<String> images) {
+        // 1. 有配图且配了国内大模型时，图文一起整理。失败或没整理出菜名时不报错，退到第 2 步只整理文字
+        if (!images.isEmpty() && llmRecipeClient.available()) {
+            try {
+                RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, NOTE_PROMPT + text, images, NOTE_TIMEOUT_MILLIS);
+                if (StringUtils.hasText(draft.getName())) {
+                    return draft;
+                }
+            } catch (BizException e) {
+                log.warn("大模型图文一起识别失败，改为只识别文字");
+            }
+        }
+        // 2. 只整理文字
+        return recognizeText(text);
+    }
+
     public RecipeDraft recognizeImage(MultipartFile file) {
         // 1. 校验图片：非空、大小不超限、格式受支持
         if (file == null || file.isEmpty()) {
@@ -96,43 +135,55 @@ public class RecipeRecognizeService {
         }
         String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
         ext = ext == null ? "" : ext.toLowerCase(Locale.ROOT);
-        Base64ImageSource.MediaType mediaType;
-        switch (ext) {
-            case "jpg":
-            case "jpeg":
-                mediaType = Base64ImageSource.MediaType.IMAGE_JPEG;
-                break;
-            case "png":
-                mediaType = Base64ImageSource.MediaType.IMAGE_PNG;
-                break;
-            case "gif":
-                mediaType = Base64ImageSource.MediaType.IMAGE_GIF;
-                break;
-            case "webp":
-                mediaType = Base64ImageSource.MediaType.IMAGE_WEBP;
-                break;
-            default:
-                throw new BizException("只支持 jpg / png / gif / webp 图片");
+        if (!IMAGE_EXT.contains(ext)) {
+            throw new BizException("只支持 jpg / png / gif / webp 图片");
         }
 
-        // 2. 转成 base64 图片块，图片放在文字指令之前
-        String base64;
+        // 2. 转成内嵌的图片字符串，和多张图走同一套识别
         try {
-            base64 = Base64.getEncoder().encodeToString(file.getBytes());
+            String mime = "image/" + ("jpg".equals(ext) ? "jpeg" : ext);
+            return recognizeImages(Collections.singletonList(
+                    "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(file.getBytes())));
         } catch (IOException e) {
             throw new BizException("图片读取失败，请重试");
         }
-        // 3. 配了国内大模型就用它的看图模型
+    }
+
+    /**
+     * 把一张或几张图片合并识别成一道菜谱。视频类平台的配料和步骤常分散在几个画面里，所以允许一次给多张截图
+     *
+     * @param images 每张是一个 data:image/...;base64,... 形式的字符串
+     */
+    public RecipeDraft recognizeImages(List<String> images) {
+        // 1. 校验格式：必须是内嵌的 jpg / png / gif / webp 图片
+        List<Matcher> parsed = new ArrayList<>();
+        for (String image : images) {
+            Matcher matcher = DATA_URL.matcher(image == null ? "" : image);
+            if (!matcher.matches()) {
+                throw new BizException("只支持 jpg / png / gif / webp 图片");
+            }
+            parsed.add(matcher);
+        }
+        String prompt = images.size() > 1 ? "这几张图片说的是同一道菜，请合在一起整理成一份菜谱。" : "请整理这张图片里的菜谱。";
+
+        // 2. 配了国内大模型就用它的看图模型
         if (llmRecipeClient.available()) {
-            RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, "请整理这张图片里的菜谱。", base64, "image/" + ("jpg".equals(ext) ? "jpeg" : ext));
+            RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, prompt, images, LLM_TIMEOUT_MILLIS);
             if (!StringUtils.hasText(draft.getName())) {
                 throw new BizException("没有识别出菜谱内容，换一张图片试试");
             }
             return draft;
         }
-        List<ContentBlockParam> blocks = Arrays.asList(
-                ContentBlockParam.ofImage(Base64ImageSource.builder().mediaType(mediaType).data(base64).build()),
-                ContentBlockParam.ofText("请整理这张图片里的菜谱。"));
+
+        // 3. 否则用 Claude：图片放在文字指令之前
+        List<ContentBlockParam> blocks = new ArrayList<>();
+        for (Matcher matcher : parsed) {
+            blocks.add(ContentBlockParam.ofImage(Base64ImageSource.builder()
+                    .mediaType(Base64ImageSource.MediaType.of("image/" + matcher.group(1)))
+                    .data(matcher.group(2))
+                    .build()));
+        }
+        blocks.add(ContentBlockParam.ofText(prompt));
         return recognize(blocks);
     }
 

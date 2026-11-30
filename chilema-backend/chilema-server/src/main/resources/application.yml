@@ -58,7 +58,7 @@ app:
     # OpenAI 兼容接口的地址，换成别家只需要改这里和下面两个模型名
     base-url: ${LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
     text-model: ${LLM_TEXT_MODEL:qwen-plus}
-    vision-model: ${LLM_VISION_MODEL:qwen-vl-plus}
+    vision-model: ${LLM_VISION_MODEL:qwen3-vl-plus}
   ai:
     # Claude API Key。国内服务器访问不了 Claude，线上请用上面的 llm 配置
     api-key: ${ANTHROPIC_API_KEY:}
