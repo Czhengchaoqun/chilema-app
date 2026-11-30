@@ -1,0 +1,181 @@
+package com.zheng.recipe.service;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.zheng.recipe.common.BizException;
+import com.zheng.recipe.config.AppProperties;
+import com.zheng.recipe.dto.IngredientDTO;
+import com.zheng.recipe.dto.RecipeDraft;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * @className LlmRecipeClient
+ * @description 调用国内大模型（通义千问等提供 OpenAI 兼容接口的服务）把一段文字或一张图片整理成菜谱草稿
+ * @author zhengchaoqun
+ * @date 2026/11/30 15:57
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class LlmRecipeClient {
+
+    /** 大模型返回的内容不受我们控制，这里把各字段限制在录入页和保存接口允许的长度内，避免识别出来却保存不了 */
+    private static final int MAX_NAME = 30;
+    private static final int MAX_ITEM = 20;
+    private static final int MAX_STEP = 300;
+    private static final int MAX_REMARK = 500;
+    private static final int MAX_ROWS = 50;
+
+    private static final int CONNECT_TIMEOUT_MILLIS = 10000;
+    private static final int READ_TIMEOUT_MILLIS = 60000;
+
+    /** 告诉模型按什么格式回答。不依赖各家不完全一致的"JSON 模式"，直接在指令里写清楚 */
+    private static final String FORMAT_PROMPT = "\n只输出一个 JSON 对象，不要输出任何其他文字，也不要用代码块包起来。格式：\n"
+            + "{\"name\":\"菜名\",\"category\":\"荤菜、素菜、汤羹、主食、凉菜、甜品、饮品、其他 之一\","
+            + "\"ingredients\":[{\"name\":\"食材\",\"amount\":\"用量，没写就留空\"}],"
+            + "\"steps\":[\"第一步的做法\",\"第二步的做法\"],\"remark\":\"小贴士，没有就留空\"}\n"
+            + "菜名只写这道菜本身的名字，去掉\"超下饭\"\"一口沦陷\"这类宣传语，不超过 15 个字。";
+
+    private final AppProperties appProperties;
+
+    private final ObjectMapper objectMapper;
+
+    /** 是否配置了国内大模型 */
+    public boolean available() {
+        return StringUtils.hasText(appProperties.getLlm().getApiKey());
+    }
+
+    /**
+     * @param systemPrompt 对模型的总体要求
+     * @param userText     这一次要整理的内容或说明
+     * @param imageBase64  图片内容，只识别文字时传 null
+     * @param imageMime    图片类型，例如 image/jpeg
+     * @return 整理出的草稿；内容不是菜谱时菜名为空串。调用失败时抛出 BizException
+     */
+    public RecipeDraft recognize(String systemPrompt, String userText, String imageBase64, String imageMime) {
+        AppProperties.Llm llm = appProperties.getLlm();
+
+        // 1. 组装请求。带图片时用看图模型，图片以内嵌的方式放在文字说明前面
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("model", imageBase64 == null ? llm.getTextModel() : llm.getVisionModel());
+        body.put("temperature", 0.1);
+        ArrayNode messages = body.putArray("messages");
+        messages.addObject().put("role", "system").put("content", systemPrompt + FORMAT_PROMPT);
+        ObjectNode user = messages.addObject().put("role", "user");
+        if (imageBase64 == null) {
+            user.put("content", userText);
+        } else {
+            ArrayNode content = user.putArray("content");
+            content.addObject().put("type", "image_url")
+                    .putObject("image_url").put("url", "data:" + imageMime + ";base64," + imageBase64);
+            content.addObject().put("type", "text").put("text", userText);
+        }
+
+        // 2. 调用接口
+        String answer;
+        try {
+            String baseUrl = llm.getBaseUrl().endsWith("/") ? llm.getBaseUrl().substring(0, llm.getBaseUrl().length() - 1) : llm.getBaseUrl();
+            HttpURLConnection connection = (HttpURLConnection) new URL(baseUrl + "/chat/completions").openConnection();
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
+            connection.setReadTimeout(READ_TIMEOUT_MILLIS);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setRequestProperty("Authorization", "Bearer " + llm.getApiKey());
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(objectMapper.writeValueAsBytes(body));
+            }
+            int status = connection.getResponseCode();
+            String response;
+            try (InputStream in = status < 400 ? connection.getInputStream() : connection.getErrorStream()) {
+                response = in == null ? "" : readAll(in);
+            }
+            if (status != 200) {
+                // 只记录状态码和对方的报错，不记录请求内容（里面有密钥和用户的图片）
+                log.error("调用大模型失败, status={}, response={}", status, response.length() > 500 ? response.substring(0, 500) : response);
+                throw new BizException("识别失败，请稍后重试或手动录入");
+            }
+            answer = objectMapper.readTree(response).path("choices").path(0).path("message").path("content").asText("");
+        } catch (IOException e) {
+            log.error("调用大模型失败", e);
+            throw new BizException("识别失败，请稍后重试或手动录入");
+        }
+
+        // 3. 解析回答。有的模型还是会在 JSON 前后加说明或代码块标记，所以只取第一个 { 到最后一个 } 之间的部分
+        int start = answer.indexOf('{');
+        int end = answer.lastIndexOf('}');
+        if (start < 0 || end <= start) {
+            log.warn("大模型的回答里没有 JSON, answer={}", answer.length() > 200 ? answer.substring(0, 200) : answer);
+            throw new BizException("识别失败，请稍后重试或手动录入");
+        }
+        JsonNode json;
+        RecipeDraft draft;
+        try {
+            json = objectMapper.readTree(answer.substring(start, end + 1));
+            draft = objectMapper.readerFor(RecipeDraft.class)
+                    .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .readValue(json);
+        } catch (IOException e) {
+            log.warn("大模型的回答不是约定的格式", e);
+            throw new BizException("识别失败，请稍后重试或手动录入");
+        }
+
+        // 4. 整理：去掉存不了的表情符号，各字段限制长度，丢弃空行
+        draft.setName(limit(draft.getName(), MAX_NAME));
+        draft.setCategory(limit(draft.getCategory(), 10));
+        draft.setRemark(limit(draft.getRemark(), MAX_REMARK));
+        List<IngredientDTO> ingredients = new ArrayList<>();
+        if (draft.getIngredients() != null) {
+            for (IngredientDTO ingredient : draft.getIngredients()) {
+                if (ingredient != null && StringUtils.hasText(ingredient.getName()) && ingredients.size() < MAX_ROWS) {
+                    ingredient.setName(limit(ingredient.getName(), MAX_ITEM));
+                    ingredient.setAmount(limit(ingredient.getAmount(), MAX_ITEM));
+                    ingredients.add(ingredient);
+                }
+            }
+        }
+        draft.setIngredients(ingredients);
+        List<String> steps = new ArrayList<>();
+        if (draft.getSteps() != null) {
+            for (String step : draft.getSteps()) {
+                if (StringUtils.hasText(step) && steps.size() < MAX_ROWS) {
+                    steps.add(limit(step, MAX_STEP));
+                }
+            }
+        }
+        draft.setSteps(steps);
+        return draft;
+    }
+
+    private String limit(String text, int max) {
+        // 表情符号是 4 字节字符，有的库表存不了，统一去掉
+        String clean = (text == null ? "" : text).replaceAll("[\\x{10000}-\\x{10FFFF}]", "").trim();
+        return clean.length() <= max ? clean : clean.substring(0, max);
+    }
+
+    private String readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            out.write(buffer, 0, read);
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+}

@@ -53,18 +53,37 @@ public class RecipeRecognizeService {
 
     private final RecipeTextParser recipeTextParser;
 
+    private final LlmRecipeClient llmRecipeClient;
+
     private volatile AnthropicClient client;
 
     public RecipeDraft recognizeText(String text) {
-        // 没有配置大模型时，退回到按常见写法拆分。效果不如大模型，但"食材：……步骤：1. 2. 3."这类规整的文字够用
-        if (!StringUtils.hasText(appProperties.getAi().getApiKey())) {
-            RecipeDraft draft = recipeTextParser.parse(null, text);
-            if (!StringUtils.hasText(draft.getName())) {
-                throw new BizException("没有识别出菜谱内容，换一段文字试试");
+        // 1. 配了国内大模型就优先用它。调用失败（超时、欠费等）时不让用户白等，继续走第 3 步按规则拆分
+        if (llmRecipeClient.available()) {
+            RecipeDraft draft = null;
+            try {
+                draft = llmRecipeClient.recognize(SYSTEM_PROMPT, "请整理下面这段菜谱文字：\n\n" + text, null, null);
+            } catch (BizException e) {
+                log.warn("大模型识别文字失败，改用规则拆分");
             }
-            return draft;
+            if (draft != null) {
+                // 模型认为内容不是菜谱时菜名为空，这种情况直接告诉用户，不再用规则硬拆
+                if (!StringUtils.hasText(draft.getName())) {
+                    throw new BizException("没有识别出菜谱内容，换一段文字试试");
+                }
+                return draft;
+            }
+        } else if (StringUtils.hasText(appProperties.getAi().getApiKey())) {
+            // 2. 只配了 Claude 时用 Claude
+            return recognize(Collections.singletonList(ContentBlockParam.ofText("请整理下面这段菜谱文字：\n\n" + text)));
         }
-        return recognize(Collections.singletonList(ContentBlockParam.ofText("请整理下面这段菜谱文字：\n\n" + text)));
+
+        // 3. 按常见写法拆分。效果不如大模型，但"食材：……步骤：1. 2. 3."这类规整的文字够用
+        RecipeDraft draft = recipeTextParser.parse(null, text);
+        if (!StringUtils.hasText(draft.getName())) {
+            throw new BizException("没有识别出菜谱内容，换一段文字试试");
+        }
+        return draft;
     }
 
     public RecipeDraft recognizeImage(MultipartFile file) {
@@ -102,6 +121,14 @@ public class RecipeRecognizeService {
             base64 = Base64.getEncoder().encodeToString(file.getBytes());
         } catch (IOException e) {
             throw new BizException("图片读取失败，请重试");
+        }
+        // 3. 配了国内大模型就用它的看图模型
+        if (llmRecipeClient.available()) {
+            RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, "请整理这张图片里的菜谱。", base64, "image/" + ("jpg".equals(ext) ? "jpeg" : ext));
+            if (!StringUtils.hasText(draft.getName())) {
+                throw new BizException("没有识别出菜谱内容，换一张图片试试");
+            }
+            return draft;
         }
         List<ContentBlockParam> blocks = Arrays.asList(
                 ContentBlockParam.ofImage(Base64ImageSource.builder().mediaType(mediaType).data(base64).build()),

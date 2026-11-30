@@ -53,12 +53,12 @@ public class RecipeImportService {
     private static final int MAX_PAGE_BYTES = 3 * 1024 * 1024;
     private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-    /** 最多转存几张图。图片要一张张下载，太多会让用户等很久 */
-    private static final int MAX_IMAGES = 4;
+    /** 最多转存几张图，与一道菜谱最多能放的成品图数量一致 */
+    private static final int MAX_IMAGES = 9;
 
     private static final String STATE_MARK = "window.__INITIAL_STATE__=";
 
-    private final RecipeTextParser recipeTextParser;
+    private final RecipeRecognizeService recipeRecognizeService;
 
     private final FileService fileService;
 
@@ -87,11 +87,11 @@ public class RecipeImportService {
         String desc = note.path("desc").asText("");
         String author = note.path("user").path("nickName").asText(note.path("user").path("nickname").asText(""));
 
-        // 4. 把正文拆成菜名、食材、步骤
-        RecipeDraft draft = recipeTextParser.parse(title, desc);
-        if (!StringUtils.hasText(draft.getName())) {
+        // 4. 把标题和正文整理成菜名、食材、步骤：配了大模型用大模型，否则按规则拆分。标题放在第一行，规则拆分时会把它当菜名
+        if (!StringUtils.hasText(title) && !StringUtils.hasText(desc)) {
             throw new BizException("这条笔记没有文字内容，没法导入");
         }
+        RecipeDraft draft = recipeRecognizeService.recognizeText(title + "\n" + desc);
 
         // 5. 转存图片。原图地址带有效期，过一阵就打不开，所以要存一份到自己的服务里；个别图片失败不影响导入
         List<String> images = new ArrayList<>();

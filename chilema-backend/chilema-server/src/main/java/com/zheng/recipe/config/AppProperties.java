@@ -19,6 +19,8 @@ public class AppProperties {
 
     private Ai ai = new Ai();
 
+    private Llm llm = new Llm();
+
     @Data
     public static class Wx {
         private String appId;
@@ -54,5 +56,16 @@ public class AppProperties {
         private String apiKey;
         private String baseUrl;
         private String model;
+    }
+
+    /** 国内大模型（OpenAI 兼容接口），用于识别菜谱文字和图片。配置了它就优先用它 */
+    @Data
+    public static class Llm {
+        private String apiKey;
+        private String baseUrl;
+        /** 整理文字用的模型 */
+        private String textModel;
+        /** 看图用的模型 */
+        private String visionModel;
     }
 }
