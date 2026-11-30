@@ -110,7 +110,7 @@ Page({
   onAdd() {
     const modes = ['quick', 'full', 'text', 'image']
     wx.showActionSheet({
-      itemList: ['快速添加（菜名 + 照片）', '完整录入（食材、步骤）', '粘贴文字，自动识别', '拍照 / 截图，自动识别'],
+      itemList: ['快速添加（菜名 + 照片）', '完整录入（食材、步骤）', '粘贴小红书链接或文字，自动导入', '拍照 / 截图，自动识别'],
       success: (res) => wx.navigateTo({ url: '/pages/recipe-edit/index?mode=' + modes[res.tapIndex] })
     })
   },

@@ -9,6 +9,8 @@ const PRESET_CATEGORIES = ['荤菜', '素菜', '汤羹', '主食', '凉菜', '�
 const MEAL_TYPES = ['早餐', '午餐', '晚餐']
 // 成品图最多几张，与后端的限制保持一致
 const MAX_IMAGES = 9
+// 粘贴的内容里带有小红书的分享链接时，走"链接导入"；否则当作一段菜谱文字来识别
+const SHARE_LINK = /https?:\/\/[^\s]*(xhslink\.|xiaohongshu\.com)/
 
 function emptyForm() {
   return { id: null, name: '', images: [], category: '', mealTypes: [], ingredients: [], steps: [], remark: '', publicFlag: false }
@@ -294,6 +296,12 @@ Page({
 
   openPaste() {
     this.setData({ showPaste: true })
+    // 用户多半是刚在小红书里复制了链接再过来的：输入框还空着、剪贴板里又正好是分享链接时，直接替他填上
+    wx.getClipboardData({
+      success: (res) => {
+        if (!this.data.pasteText && SHARE_LINK.test(res.data || '')) this.setData({ pasteText: res.data })
+      }
+    })
   },
 
   closePaste() {
@@ -319,11 +327,13 @@ Page({
   recognizeText() {
     const text = this.data.pasteText.trim()
     if (!text) {
-      toast('先粘贴一段菜谱文字')
+      toast('先粘贴分享链接或一段菜谱文字')
       return
     }
-    wx.showLoading({ title: '识别中，约十几秒', mask: true })
-    request({ url: '/api/recipe/recognize/text', method: 'POST', data: { text }, timeout: TIMEOUT_SLOW })
+    // 链接导入要打开对方页面并转存图片，比识别文字慢一些，提示语也不一样
+    const isLink = SHARE_LINK.test(text)
+    wx.showLoading({ title: isLink ? '导入中，约十几秒' : '识别中', mask: true })
+    request({ url: isLink ? '/api/recipe/import/link' : '/api/recipe/recognize/text', method: 'POST', data: { text }, timeout: TIMEOUT_SLOW })
       .then((draft) => {
         wx.hideLoading()
         this.applyDraft(draft)
@@ -351,10 +361,12 @@ Page({
     })
   },
 
-  // 把识别结果回填到表单，由用户检查修改后再保存；已经选好的封面保留
+  // 把识别或导入的结果回填到表单，由用户检查修改后再保存。带了图片就用带来的，没带就保留已经选好的
   applyDraft(draft) {
-    const category = this.data.categories.indexOf(draft.category) >= 0 ? draft.category : '其他'
+    const category = this.data.categories.indexOf(draft.category) >= 0 ? draft.category : ''
+    const images = draft.images && draft.images.length ? draft.images : this.data.form.images
     this.setData({
+      'form.images': images,
       'form.name': draft.name || '',
       'form.category': category,
       'form.ingredients': (draft.ingredients || []).map((i) => ({ name: i.name || '', amount: i.amount || '' })),
@@ -362,7 +374,7 @@ Page({
       'form.remark': draft.remark || '',
       showMore: true
     })
-    wx.showToast({ title: '已识别，请检查后保存', icon: 'none' })
+    wx.showToast({ title: '已填好，请检查后保存', icon: 'none' })
   },
 
   // ---------- 保存 ----------

@@ -16,6 +16,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -58,27 +59,43 @@ public class FileService {
             throw new BizException("只支持 jpg / png / gif / webp 图片");
         }
 
-        // 2. 按日期分目录保存
+        // 2. 保存并返回访问地址
+        try (InputStream in = file.getInputStream()) {
+            return saveImage(in, ext);
+        } catch (IOException e) {
+            log.error("读取上传的图片失败", e);
+            throw new BizException("图片上传失败，请重试");
+        }
+    }
+
+    /**
+     * 把一张图片的内容存到上传目录，返回访问地址。用户上传和"链接导入时转存图片"都走这里，
+     * 所以两种来源的图片都会送去做内容安全检测
+     *
+     * @param ext 扩展名，调用方必须已确认是允许的图片格式
+     */
+    public String saveImage(InputStream in, String ext) {
+        // 1. 按日期分目录保存，文件名由服务端生成
         String day = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
         String fileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
         Path target = Paths.get(appProperties.getUpload().getDir()).toAbsolutePath().normalize()
                 .resolve(day).resolve(fileName);
         try {
             Files.createDirectories(target.getParent());
-            file.transferTo(target);
+            Files.copy(in, target);
         } catch (IOException e) {
             log.error("保存图片失败, target={}", target, e);
             throw new BizException("图片上传失败，请重试");
         }
 
-        // 3. 拼出访问地址，对应 WebConfig 中的 /files/** 映射
+        // 2. 拼出访问地址，对应 WebConfig 中的 /files/** 映射
         String baseUrl = appProperties.getUpload().getBaseUrl();
         if (baseUrl.endsWith("/")) {
             baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
         }
         String url = baseUrl + "/files/" + day + "/" + fileName;
 
-        // 4. 提交内容安全检测（异步出结果，违规的图片会在回调时被删除）
+        // 3. 提交内容安全检测（异步出结果，违规的图片会在回调时被删除）
         contentSecurityService.submitImageCheck(UserContext.currentUserId(), url, day + "/" + fileName);
         return url;
     }

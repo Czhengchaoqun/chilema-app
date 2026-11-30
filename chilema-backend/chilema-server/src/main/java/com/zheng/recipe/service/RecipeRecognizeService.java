@@ -51,9 +51,19 @@ public class RecipeRecognizeService {
 
     private final AppProperties appProperties;
 
+    private final RecipeTextParser recipeTextParser;
+
     private volatile AnthropicClient client;
 
     public RecipeDraft recognizeText(String text) {
+        // 没有配置大模型时，退回到按常见写法拆分。效果不如大模型，但"食材：……步骤：1. 2. 3."这类规整的文字够用
+        if (!StringUtils.hasText(appProperties.getAi().getApiKey())) {
+            RecipeDraft draft = recipeTextParser.parse(null, text);
+            if (!StringUtils.hasText(draft.getName())) {
+                throw new BizException("没有识别出菜谱内容，换一段文字试试");
+            }
+            return draft;
+        }
         return recognize(Collections.singletonList(ContentBlockParam.ofText("请整理下面这段菜谱文字：\n\n" + text)));
     }
 

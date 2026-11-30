@@ -1,0 +1,259 @@
+package com.zheng.recipe.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zheng.recipe.common.BizException;
+import com.zheng.recipe.dto.RecipeDraft;
+import com.zheng.recipe.dto.RecipeImportVO;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * @className RecipeImportService
+ * @description 从小红书的分享链接导入菜谱：像收到链接的人那样打开公开的分享页，取出标题、正文和图片，整理成草稿交给用户确认
+ * @author zhengchaoqun
+ * @date 2026/11/30 15:44
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class RecipeImportService {
+
+    /** 只允许访问这些域名（含子域名）。链接是用户填的，不加限制的话可以被用来探测服务器所在的内网 */
+    private static final List<String> PAGE_HOSTS = Arrays.asList("xhslink.cn", "xhslink.com", "xiaohongshu.com");
+
+    /** 笔记图片所在的域名 */
+    private static final List<String> IMAGE_HOSTS = Arrays.asList("xhscdn.com");
+
+    private static final Pattern URL_PATTERN = Pattern.compile("https?://[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+");
+
+    /** 普通手机浏览器的标识：分享页是给手机浏览器看的，用它才能拿到手机版页面 */
+    private static final String USER_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"
+            + " (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
+    private static final int MAX_REDIRECTS = 6;
+    private static final int TIMEOUT_MILLIS = 10000;
+    private static final int MAX_PAGE_BYTES = 3 * 1024 * 1024;
+    private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+    /** 最多转存几张图。图片要一张张下载，太多会让用户等很久 */
+    private static final int MAX_IMAGES = 4;
+
+    private static final String STATE_MARK = "window.__INITIAL_STATE__=";
+
+    private final RecipeTextParser recipeTextParser;
+
+    private final FileService fileService;
+
+    private final ObjectMapper objectMapper;
+
+    public RecipeImportVO importFromLink(String text) {
+        // 1. 从整段分享文字里找出链接，并确认是支持的平台
+        Matcher matcher = URL_PATTERN.matcher(text);
+        if (!matcher.find()) {
+            throw new BizException("没有找到链接。请在小红书里点“分享”再点“复制链接”，然后整段粘贴过来");
+        }
+        String link = matcher.group();
+        if (!hostAllowed(link, PAGE_HOSTS)) {
+            throw new BizException("目前只支持小红书的分享链接，其他平台的菜谱可以复制文字后粘贴进来");
+        }
+
+        // 2. 打开分享页
+        String html = fetchPage(link);
+
+        // 3. 取出笔记的标题、正文、作者和图片
+        JsonNode note = findNote(html);
+        if (note == null) {
+            throw new BizException("这条笔记打不开，可能已被删除或设为仅自己可见");
+        }
+        String title = note.path("title").asText("");
+        String desc = note.path("desc").asText("");
+        String author = note.path("user").path("nickName").asText(note.path("user").path("nickname").asText(""));
+
+        // 4. 把正文拆成菜名、食材、步骤
+        RecipeDraft draft = recipeTextParser.parse(title, desc);
+        if (!StringUtils.hasText(draft.getName())) {
+            throw new BizException("这条笔记没有文字内容，没法导入");
+        }
+
+        // 5. 转存图片。原图地址带有效期，过一阵就打不开，所以要存一份到自己的服务里；个别图片失败不影响导入
+        List<String> images = new ArrayList<>();
+        for (JsonNode image : note.path("imageList")) {
+            if (images.size() >= MAX_IMAGES) {
+                break;
+            }
+            String saved = copyImage(image.path("url").asText(""));
+            if (saved != null) {
+                images.add(saved);
+            }
+        }
+
+        // 6. 备注里注明出处
+        String source = "来自小红书" + (StringUtils.hasText(author) ? " @" + author : "") + " 的笔记";
+        String remark = StringUtils.hasText(draft.getRemark()) ? draft.getRemark() + "\n" + source : source;
+
+        RecipeImportVO vo = new RecipeImportVO();
+        vo.setName(draft.getName());
+        vo.setCategory(draft.getCategory());
+        vo.setIngredients(draft.getIngredients());
+        vo.setSteps(draft.getSteps());
+        vo.setRemark(remark.length() > 500 ? remark.substring(remark.length() - 500) : remark);
+        vo.setImages(images);
+        return vo;
+    }
+
+    /**
+     * 打开分享链接并返回页面内容。短链接会跳转几次才到笔记页，这里自己一跳一跳地跟，
+     * 每一跳都检查域名，防止被带到别的地址
+     */
+    private String fetchPage(String link) {
+        String current = link;
+        try {
+            for (int i = 0; i < MAX_REDIRECTS; i++) {
+                if (!hostAllowed(current, PAGE_HOSTS)) {
+                    throw new BizException("这个链接跳到了不支持的地址，没法导入");
+                }
+                HttpURLConnection connection = open(current);
+                int status = connection.getResponseCode();
+                if (status >= 300 && status < 400) {
+                    String location = connection.getHeaderField("Location");
+                    connection.disconnect();
+                    if (!StringUtils.hasText(location)) {
+                        break;
+                    }
+                    current = new URL(new URL(current), location).toString();
+                    continue;
+                }
+                // 被带到登录页或"页面不存在"，说明这条笔记已经不能公开查看
+                if (status != 200 || current.contains("/login") || current.contains("/404")) {
+                    connection.disconnect();
+                    throw new BizException("这条笔记打不开，可能已被删除或设为仅自己可见");
+                }
+                try (InputStream in = connection.getInputStream()) {
+                    return new String(readLimited(in, MAX_PAGE_BYTES), StandardCharsets.UTF_8);
+                }
+            }
+        } catch (IOException e) {
+            log.warn("打开分享链接失败, link={}", link, e);
+            throw new BizException("链接暂时打不开，请稍后再试");
+        }
+        throw new BizException("这个链接打不开，请确认是从小红书里复制的分享链接");
+    }
+
+    /** 从页面内嵌的数据里找出笔记：同时带有标题、正文和图片列表的那个节点 */
+    private JsonNode findNote(String html) {
+        int start = html.indexOf(STATE_MARK);
+        if (start < 0) {
+            return null;
+        }
+        int end = html.indexOf("</script>", start);
+        if (end < 0) {
+            return null;
+        }
+        // 页面数据是 JS 对象写法，里面的 undefined 不是合法 JSON，换成 null 才能解析
+        String json = html.substring(start + STATE_MARK.length(), end)
+                .replaceAll("(?<=[:\\[,])undefined(?=[,}\\]])", "null");
+        try {
+            return findNoteNode(objectMapper.readTree(json));
+        } catch (IOException e) {
+            log.warn("解析分享页数据失败", e);
+            return null;
+        }
+    }
+
+    private JsonNode findNoteNode(JsonNode node) {
+        if (node.isObject() && node.has("desc") && node.has("title") && node.has("imageList")) {
+            return node;
+        }
+        for (Iterator<JsonNode> it = node.elements(); it.hasNext(); ) {
+            JsonNode found = findNoteNode(it.next());
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** 下载一张笔记图片并存到本服务，返回新的地址；下载不了时返回 null */
+    private String copyImage(String url) {
+        if (!hostAllowed(url, IMAGE_HOSTS)) {
+            return null;
+        }
+        try {
+            HttpURLConnection connection = open(url);
+            if (connection.getResponseCode() != 200) {
+                connection.disconnect();
+                return null;
+            }
+            String type = String.valueOf(connection.getContentType()).toLowerCase(Locale.ROOT);
+            String ext = type.contains("png") ? "png" : type.contains("webp") ? "webp" : type.contains("gif") ? "gif" : "jpg";
+            byte[] data;
+            try (InputStream in = connection.getInputStream()) {
+                data = readLimited(in, MAX_IMAGE_BYTES);
+            }
+            return fileService.saveImage(new ByteArrayInputStream(data), ext);
+        } catch (IOException | BizException e) {
+            log.warn("转存图片失败, url={}", url, e);
+            return null;
+        }
+    }
+
+    private HttpURLConnection open(String url) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        // 跳转由调用方自己处理，这样每一跳都能检查域名
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(TIMEOUT_MILLIS);
+        connection.setReadTimeout(TIMEOUT_MILLIS);
+        connection.setRequestProperty("User-Agent", USER_AGENT);
+        return connection;
+    }
+
+    /** 地址必须是 http(s)、默认端口，并且域名是允许的域名或它的子域名 */
+    private boolean hostAllowed(String url, List<String> hosts) {
+        try {
+            URL parsed = new URL(url);
+            String protocol = parsed.getProtocol();
+            if (!"http".equals(protocol) && !"https".equals(protocol)) {
+                return false;
+            }
+            if (parsed.getPort() != -1 && parsed.getPort() != parsed.getDefaultPort()) {
+                return false;
+            }
+            String host = parsed.getHost().toLowerCase(Locale.ROOT);
+            return hosts.stream().anyMatch(h -> host.equals(h) || host.endsWith("." + h));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** 最多读 max 个字节，超出就报错，避免对方返回超大内容把内存占满 */
+    private byte[] readLimited(InputStream in, int max) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            out.write(buffer, 0, read);
+            if (out.size() > max) {
+                throw new IOException("内容超过大小上限");
+            }
+        }
+        return out.toByteArray();
+    }
+}

@@ -1,0 +1,20 @@
+package com.zheng.recipe.dto;
+
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+import java.util.List;
+
+/**
+ * @className RecipeImportVO
+ * @description 从外部分享链接导入的菜谱草稿：在识别草稿的基础上带上已转存好的图片，回填到录入表单由用户确认后再保存
+ * @author zhengchaoqun
+ * @date 2026/11/30 15:44
+ */
+@Data
+@EqualsAndHashCode(callSuper = true)
+public class RecipeImportVO extends RecipeDraft {
+
+    /** 已经转存到本服务的成品图地址，第一张作为封面 */
+    private List<String> images;
+}

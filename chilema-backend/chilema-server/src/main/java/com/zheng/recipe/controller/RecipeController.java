@@ -3,11 +3,15 @@ package com.zheng.recipe.controller;
 import com.zheng.recipe.common.Result;
 import com.zheng.recipe.dto.RecipeBatchRequest;
 import com.zheng.recipe.dto.RecipeBatchResultVO;
+import com.zheng.recipe.dto.RecipeForkAllVO;
+import com.zheng.recipe.dto.RecipeImportVO;
+import com.zheng.recipe.dto.ImportLinkRequest;
 import com.zheng.recipe.dto.RecipeDraft;
 import com.zheng.recipe.dto.RecipeSaveRequest;
 import com.zheng.recipe.dto.RecipeVO;
 import com.zheng.recipe.dto.RecognizeTextRequest;
 import com.zheng.recipe.dto.ReportRequest;
+import com.zheng.recipe.service.RecipeImportService;
 import com.zheng.recipe.service.RecipeRecognizeService;
 import com.zheng.recipe.service.RecipeService;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +42,8 @@ public class RecipeController {
     private final RecipeService recipeService;
 
     private final RecipeRecognizeService recipeRecognizeService;
+
+    private final RecipeImportService recipeImportService;
 
     /** 新增或修改，请求体带 id 即为修改 */
     @PostMapping
@@ -103,6 +109,12 @@ public class RecipeController {
         return Result.ok(recipeService.fork(id));
     }
 
+    /** 一键收录某位作者全部公开的菜谱，已经收录过的会跳过 */
+    @PostMapping("/fork-all")
+    public Result<RecipeForkAllVO> forkAll(@RequestParam Long authorId) {
+        return Result.ok(recipeService.forkAll(authorId));
+    }
+
     /** 举报广场上的菜谱 */
     @PostMapping("/{id}/report")
     public Result<Void> report(@PathVariable Long id, @Validated @RequestBody ReportRequest request) {
@@ -114,6 +126,12 @@ public class RecipeController {
     @PostMapping("/recognize/text")
     public Result<RecipeDraft> recognizeText(@Validated @RequestBody RecognizeTextRequest request) {
         return Result.ok(recipeRecognizeService.recognizeText(request.getText()));
+    }
+
+    /** 从分享链接导入：只返回草稿（图片已转存），不落库 */
+    @PostMapping("/import/link")
+    public Result<RecipeImportVO> importLink(@Validated @RequestBody ImportLinkRequest request) {
+        return Result.ok(recipeImportService.importFromLink(request.getText()));
     }
 
     /** 拍照/截图识别：只返回草稿，不落库 */

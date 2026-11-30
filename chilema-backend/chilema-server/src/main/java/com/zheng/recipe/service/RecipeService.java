@@ -10,6 +10,7 @@ import com.zheng.recipe.common.UserContext;
 import com.zheng.recipe.dto.IngredientDTO;
 import com.zheng.recipe.dto.RecipeBatchRequest;
 import com.zheng.recipe.dto.RecipeBatchResultVO;
+import com.zheng.recipe.dto.RecipeForkAllVO;
 import com.zheng.recipe.dto.RecipeSaveRequest;
 import com.zheng.recipe.dto.RecipeVO;
 import com.zheng.recipe.entity.Report;
@@ -65,6 +66,9 @@ public class RecipeService {
 
     /** 可选的用餐时段，保存时按这个顺序存 */
     private static final List<String> MEAL_TYPES = Arrays.asList("早餐", "午餐", "晚餐");
+
+    /** 一键收录作者全部菜谱时，单次最多收录多少道，避免一次请求写入太多 */
+    private static final int FORK_ALL_LIMIT = 100;
 
     /** 广场每页条数 */
     private static final int PUBLIC_PAGE_SIZE = 20;
@@ -461,8 +465,62 @@ public class RecipeService {
             throw new BizException("这道菜已经在你的菜谱里了");
         }
 
-        // 3. 复制内容。副本默认不公开，由用户改成自己的版本后再决定是否分享；同时记下出处
-        User author = userMapper.selectById(source.getUserId());
+        // 3. 复制内容并给来源菜谱的被复制次数 +1
+        Recipe copy = copyRecipe(source, userId, userMapper.selectById(source.getUserId()));
+        return toVO(copy, userId, null, true);
+    }
+
+    /**
+     * 一键收录某位作者全部公开的菜谱：已经收录过的跳过，其余每道复制一份到自己名下。
+     * 新用户的菜谱是空的，这样可以一次拿到一整套菜，马上就能发起点菜
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public RecipeForkAllVO forkAll(Long authorId) {
+        Long userId = UserContext.currentUserId();
+        if (authorId.equals(userId)) {
+            throw new BizException("这些就是你自己的菜谱");
+        }
+
+        // 1. 作者目前在广场上的全部菜谱，按发布先后排，这样分几次收录时顺序是稳定的
+        List<Recipe> sources = recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
+                .eq(Recipe::getUserId, authorId)
+                .eq(Recipe::getPublicFlag, PUBLIC_YES)
+                .eq(Recipe::getAuditStatus, AUDIT_NORMAL)
+                .orderByAsc(Recipe::getId));
+        if (sources.isEmpty()) {
+            throw new BizException("这位作者目前没有公开的菜谱");
+        }
+
+        // 2. 找出我已经收录过的，避免重复
+        Set<Long> existed = recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
+                        .eq(Recipe::getUserId, userId)
+                        .in(Recipe::getSourceRecipeId, sources.stream().map(Recipe::getId).collect(Collectors.toList())))
+                .stream().map(Recipe::getSourceRecipeId).collect(Collectors.toSet());
+        List<Recipe> todo = sources.stream().filter(r -> !existed.contains(r.getId())).collect(Collectors.toList());
+
+        // 3. 逐道复制，单次最多 FORK_ALL_LIMIT 道，超出的留给下一次
+        User author = userMapper.selectById(authorId);
+        int copied = 0;
+        for (Recipe source : todo) {
+            if (copied >= FORK_ALL_LIMIT) {
+                break;
+            }
+            copyRecipe(source, userId, author);
+            copied++;
+        }
+
+        RecipeForkAllVO result = new RecipeForkAllVO();
+        result.setCopiedCount(copied);
+        result.setExistedCount(existed.size());
+        result.setRemainingCount(todo.size() - copied);
+        return result;
+    }
+
+    /**
+     * 把一道公开菜谱复制到指定用户名下，并给来源菜谱的被复制次数 +1。
+     * 副本默认不公开，由用户改成自己的版本后再决定是否分享；同时记下出处
+     */
+    private Recipe copyRecipe(Recipe source, Long userId, User author) {
         LocalDateTime now = LocalDateTime.now();
         Recipe copy = new Recipe();
         copy.setUserId(userId);
@@ -482,11 +540,11 @@ public class RecipeService {
         copy.setUpdateTime(now);
         recipeMapper.insert(copy);
 
-        // 4. 来源菜谱的被复制次数 +1，在数据库里自增，避免并发时少计
+        // 在数据库里自增，避免并发时少计
         recipeMapper.update(null, Wrappers.<Recipe>lambdaUpdate()
-                .eq(Recipe::getId, id)
+                .eq(Recipe::getId, source.getId())
                 .setSql("fork_count = fork_count + 1"));
-        return toVO(copy, userId, null, true);
+        return copy;
     }
 
     public void report(Long id, String reason) {
