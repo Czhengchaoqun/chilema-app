@@ -51,6 +51,7 @@ import static com.zheng.recipe.common.BizConstants.AUDIT_NORMAL;
 import static com.zheng.recipe.common.BizConstants.AUDIT_PENDING;
 import static com.zheng.recipe.common.BizConstants.AUDIT_TAKEN_DOWN;
 import static com.zheng.recipe.common.BizConstants.IMAGE_DELETED;
+import static com.zheng.recipe.common.BizConstants.MEAL_STANDING;
 import static com.zheng.recipe.common.BizConstants.IMAGE_PASS;
 import static com.zheng.recipe.common.BizConstants.IMAGE_REVIEW;
 import static com.zheng.recipe.common.BizConstants.PUBLIC_YES;
@@ -324,6 +325,7 @@ public class ContentAdminService {
             AdminMealVO vo = new AdminMealVO();
             vo.setId(meal.getId());
             vo.setTitle(meal.getTitle());
+            vo.setStanding(meal.getStanding() != null && meal.getStanding() == MEAL_STANDING);
             vo.setMealTime(meal.getMealTime());
             vo.setRemark(meal.getRemark());
             vo.setStatus(meal.getStatus());
@@ -348,14 +350,25 @@ public class ContentAdminService {
         }
 
         // 2. 查菜单。主人已经删掉的菜谱查不出来（逻辑删除），清单里不再展示
-        List<Long> recipeIds = mealRecipeMapper.selectList(
-                        Wrappers.<MealRecipe>lambdaQuery().eq(MealRecipe::getMealId, id))
-                .stream().map(MealRecipe::getRecipeId).collect(Collectors.toList());
-        List<Recipe> recipes = recipeIds.isEmpty() ? Collections.<Recipe>emptyList()
-                : recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
-                .in(Recipe::getId, recipeIds)
-                .orderByAsc(Recipe::getCategory)
-                .orderByAsc(Recipe::getId));
+        boolean standing = meal.getStanding() != null && meal.getStanding() == MEAL_STANDING;
+        List<Recipe> recipes;
+        if (standing) {
+            // 2.1 常用菜单：菜单就是主人现有的全部菜谱
+            recipes = recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
+                    .eq(Recipe::getUserId, meal.getOwnerId())
+                    .orderByAsc(Recipe::getCategory)
+                    .orderByAsc(Recipe::getId));
+        } else {
+            // 2.2 普通饭局：发起时选的那几道
+            List<Long> recipeIds = mealRecipeMapper.selectList(
+                            Wrappers.<MealRecipe>lambdaQuery().eq(MealRecipe::getMealId, id))
+                    .stream().map(MealRecipe::getRecipeId).collect(Collectors.toList());
+            recipes = recipeIds.isEmpty() ? Collections.<Recipe>emptyList()
+                    : recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
+                    .in(Recipe::getId, recipeIds)
+                    .orderByAsc(Recipe::getCategory)
+                    .orderByAsc(Recipe::getId));
+        }
         Map<Long, Recipe> recipeMap = recipes.stream().collect(Collectors.toMap(Recipe::getId, Function.identity()));
 
         // 3. 查参与人及其用户信息
@@ -430,6 +443,7 @@ public class ContentAdminService {
         AdminMealDetailVO vo = new AdminMealDetailVO();
         vo.setId(meal.getId());
         vo.setTitle(meal.getTitle());
+        vo.setStanding(standing);
         vo.setMealTime(meal.getMealTime());
         vo.setRemark(meal.getRemark());
         vo.setStatus(meal.getStatus());

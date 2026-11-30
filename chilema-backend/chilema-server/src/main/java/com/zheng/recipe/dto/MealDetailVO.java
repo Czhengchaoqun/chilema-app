@@ -25,6 +25,9 @@ public class MealDetailVO {
 
     private String shareCode;
 
+    /** 是否为常用菜单：长期有效，菜单是主人的全部菜谱 */
+    private boolean standing;
+
     private String ownerName;
 
     private String ownerAvatar;
@@ -61,6 +64,9 @@ public class MealDetailVO {
         private String coverUrl;
 
         private String category;
+
+        /** 所有食材的名称，用空格连在一起。小程序用它对照大家的忌口备注，提示哪道菜可能不合适 */
+        private String ingredientNames;
 
         /** 当前用户点的份数 */
         private int myQuantity;

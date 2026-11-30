@@ -24,6 +24,9 @@ public class MealVO {
 
     private String shareCode;
 
+    /** 是否为常用菜单 */
+    private boolean standing;
+
     /** 当前用户是否为发起人 */
     private boolean owner;
 

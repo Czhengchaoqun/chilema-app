@@ -39,6 +39,12 @@ public class MealController {
         return Result.ok(mealService.create(request));
     }
 
+    /** 取我的常用菜单（长期有效的点菜链接），没有就建一个 */
+    @PostMapping("/standing")
+    public Result<MealVO> standing() {
+        return Result.ok(mealService.standing());
+    }
+
     @GetMapping("/mine")
     public Result<List<MealVO>> mine() {
         return Result.ok(mealService.listMine());
@@ -77,6 +83,13 @@ public class MealController {
     @PostMapping("/{mealId}/close")
     public Result<Void> close(@PathVariable Long mealId) {
         mealService.changeStatus(mealId, MealService.STATUS_CLOSED);
+        return Result.ok();
+    }
+
+    /** 清空常用菜单里所有人已点的菜，开始新的一轮 */
+    @PostMapping("/{mealId}/reset")
+    public Result<Void> reset(@PathVariable Long mealId) {
+        mealService.reset(mealId);
         return Result.ok();
     }
 

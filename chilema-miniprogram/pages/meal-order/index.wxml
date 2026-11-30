@@ -10,8 +10,17 @@
   <view class="head">
     <view class="head-main">
       <view class="head-title">{{detail.title}}</view>
-      <view class="head-sub">{{detail.ownerName}} 发起<text wx:if="{{detail.mealTime}}"> · {{detail.mealTime}}</text></view>
+      <view wx:if="{{detail.standing}}" class="head-sub">想吃什么随时来点，{{detail.owner ? '家人点的菜会出现在这里' : detail.ownerName + ' 会看到'}}</view>
+      <view wx:else class="head-sub">{{detail.ownerName}} 发起<text wx:if="{{detail.mealTime}}"> · {{detail.mealTime}}</text></view>
       <view wx:if="{{detail.remark}}" class="head-sub">{{detail.remark}}</view>
+      <!-- 谁已经在这个饭局里：好友一进来就知道还有哪些人 -->
+      <view class="head-members" bindtap="toggleSummary">
+        <view wx:for="{{headMembers}}" wx:key="userId" class="avatar head-avatar">
+          <image wx:if="{{item.avatarUrl}}" class="member-img" src="{{item.avatarUrl}}" mode="aspectFill" />
+          <text wx:else>{{item.initial}}</text>
+        </view>
+        <text class="head-count">{{detail.members.length}} 人已加入<text wx:if="{{detail.totalCount}}"> · 已点 {{detail.totalCount}} 份</text></text>
+      </view>
     </view>
     <button wx:if="{{detail.status !== 'DISSOLVED'}}" class="share-btn" open-type="share">邀请好友</button>
   </view>
@@ -31,7 +40,7 @@
     </scroll-view>
 
     <scroll-view class="main" scroll-y scroll-into-view="{{scrollTo}}" scroll-with-animation>
-      <view wx:if="{{!groups.length}}" class="empty">菜单是空的，主人可能把菜谱删掉了</view>
+      <view wx:if="{{!groups.length}}" class="empty">{{detail.standing ? (detail.owner ? '你还没有菜谱，先去"我的菜谱"里记几道' : '主人还没有记下菜谱') : '菜单是空的，主人可能把菜谱删掉了'}}</view>
       <view wx:for="{{groups}}" wx:key="name" wx:for-item="group" wx:for-index="groupIndex" id="group-{{groupIndex}}">
         <view class="group-name">{{group.name}}</view>
         <view wx:for="{{group.dishes}}" wx:key="recipeId" class="dish">
@@ -72,6 +81,11 @@
       <view class="tab {{summaryTab === 'dish' ? 'active' : ''}}" data-tab="dish" bindtap="onSummaryTab">按菜品</view>
       <view class="tab {{summaryTab === 'member' ? 'active' : ''}}" data-tab="member" bindtap="onSummaryTab">按人</view>
       <view class="tab-close" bindtap="toggleSummary">收起</view>
+    </view>
+
+    <!-- 搭配和忌口提醒：按大家点的菜和口味备注粗略判断，供主人参考 -->
+    <view wx:if="{{tips.length}}" class="tips">
+      <view wx:for="{{tips}}" wx:key="*this" class="tip">{{item}}</view>
     </view>
 
     <scroll-view class="sheet-body" scroll-y>
@@ -115,8 +129,9 @@
     <view class="sheet-actions">
       <button class="btn btn-plain" bindtap="copySummary">复制清单</button>
       <button class="btn btn-plain" bindtap="openShopping">买菜清单</button>
-      <button wx:if="{{detail.owner && detail.status !== 'DISSOLVED'}}" class="btn {{detail.status === 'OPEN' ? 'btn-primary' : 'btn-ghost'}}" bindtap="changeStatus">{{detail.status === 'OPEN' ? '结束点菜' : '重新开放'}}</button>
+      <button wx:if="{{detail.owner && detail.standing}}" class="btn btn-ghost" bindtap="onReset">清空已点</button>
+      <button wx:if="{{detail.owner && !detail.standing && detail.status !== 'DISSOLVED'}}" class="btn {{detail.status === 'OPEN' ? 'btn-primary' : 'btn-ghost'}}" bindtap="changeStatus">{{detail.status === 'OPEN' ? '结束点菜' : '重新开放'}}</button>
     </view>
-    <view wx:if="{{detail.owner && detail.status !== 'DISSOLVED'}}" class="dissolve" bindtap="onDissolve">解散饭局</view>
+    <view wx:if="{{detail.owner && !detail.standing && detail.status !== 'DISSOLVED'}}" class="dissolve" bindtap="onDissolve">解散饭局</view>
   </view>
 </view>

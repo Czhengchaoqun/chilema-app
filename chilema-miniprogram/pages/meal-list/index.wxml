@@ -11,6 +11,15 @@
   </view>
 </view>
 
+<!-- 常用菜单：一个长期有效的点菜链接，适合家人、对象这种天天一起吃饭的人 -->
+<view wx:if="{{loaded && !loadError}}" class="card standing" bindtap="openStanding">
+  <view class="standing-main">
+    <view class="standing-title">我的常用菜单</view>
+    <view class="tiny">发给家人或对象，TA 随时能进来点，不用每次新建饭局</view>
+  </view>
+  <text class="standing-arrow">›</text>
+</view>
+
 <view wx:if="{{loaded && !loadError && !list.length}}" class="empty">
   <view class="empty-title">还没有饭局</view>
   <view>发起一次点菜，把菜单分享给好友，</view>
@@ -20,11 +29,11 @@
 <view wx:for="{{list}}" wx:key="id" class="card meal {{item.status === 'DISSOLVED' ? 'meal-dissolved' : ''}}" data-code="{{item.shareCode}}" data-id="{{item.id}}" bindtap="open" bindlongpress="onLongPress">
   <view class="meal-head">
     <view class="meal-title">{{item.title}}</view>
-    <view class="status {{item.status === 'OPEN' ? 'open' : ''}}">{{item.status === 'OPEN' ? '点菜中' : (item.status === 'DISSOLVED' ? '已解散' : '已结束')}}</view>
+    <view class="status {{item.status === 'OPEN' ? 'open' : ''}}">{{item.standing ? '长期有效' : (item.status === 'OPEN' ? '点菜中' : (item.status === 'DISSOLVED' ? '已解散' : '已结束'))}}</view>
   </view>
   <view wx:if="{{item.mealTime}}" class="muted">{{item.mealTime}}</view>
   <view class="meal-foot">
-    <text class="tiny">{{item.owner ? '我发起的' : item.ownerName + ' 发起'}} · {{item.createTime}}</text>
+    <text class="tiny">{{item.standing ? '随时可以点' : (item.owner ? '我发起的' : item.ownerName + ' 发起') + ' · ' + item.createTime}}</text>
     <text class="count">{{item.memberCount}} 人 · 已点 {{item.totalCount}} 份</text>
   </view>
 </view>

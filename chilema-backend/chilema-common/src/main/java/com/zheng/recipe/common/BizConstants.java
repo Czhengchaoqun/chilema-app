@@ -26,6 +26,10 @@ public final class BizConstants {
     public static final int USER_NORMAL = 0;
     public static final int USER_BANNED = 1;
 
+    /** 饭局类型：常用菜单 / 普通饭局 */
+    public static final int MEAL_STANDING = 1;
+    public static final int MEAL_NORMAL = 0;
+
     /** 举报状态：待处理 / 已处理 */
     public static final int REPORT_PENDING = 0;
     public static final int REPORT_HANDLED = 1;

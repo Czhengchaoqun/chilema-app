@@ -615,6 +615,7 @@
       var untouched = m.dishes.filter(function (d) { return d.totalQuantity === 0; });
       var info = [
         ['状态', tag(MEAL[m.status])],
+        m.standing ? ['类型', '常用菜单：长期有效，菜单是主人的全部菜谱，主人可以随时清空已点的菜'] : null,
         ['发起人', m.ownerName + '（ID ' + m.ownerId + '）'],
         m.mealTime ? ['用餐时间', m.mealTime] : null,
         m.remark ? ['说明', m.remark] : null,
@@ -651,7 +652,8 @@
     showList(box, toolbar, api('GET', '/meals' + query({ status: state.filters.meals, keyword: state.keyword.meals })), function (list) {
       return table(['饭局', '发起人', ['参与人数', 'num'], ['已点份数', 'num'], '状态', '创建时间', '操作'], list.map(function (m) {
         return h('tr', {},
-          h('td', {}, h('strong', {}, m.title), m.mealTime ? h('div', { class: 'muted small' }, m.mealTime) : null, m.remark ? h('div', { class: 'muted small' }, m.remark) : null),
+          h('td', {}, h('strong', {}, m.title), m.standing ? h('span', { class: 'tag green owner-tag' }, '长期有效') : null,
+            m.mealTime ? h('div', { class: 'muted small' }, m.mealTime) : null, m.remark ? h('div', { class: 'muted small' }, m.remark) : null),
           h('td', {}, m.ownerName, h('div', { class: 'muted small' }, 'ID ' + m.ownerId)),
           h('td', { class: 'num' }, m.memberCount), h('td', { class: 'num' }, m.totalCount),
           h('td', {}, tag(MEAL[m.status])),

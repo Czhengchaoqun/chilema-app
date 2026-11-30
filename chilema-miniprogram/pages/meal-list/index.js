@@ -19,9 +19,11 @@ Page({
 
   load() {
     return request({ url: '/api/meal/mine' })
+      // 自己的常用菜单在页面顶部有固定入口，列表里不再重复；别人的常用菜单照常列出来
+      .then((meals) => meals.filter((m) => !(m.standing && m.owner)))
       .then((list) => this.setData({
         list,
-        canDissolve: list.some((m) => m.owner && m.status !== 'DISSOLVED'),
+        canDissolve: list.some((m) => m.owner && !m.standing && m.status !== 'DISSOLVED'),
         loaded: true,
         loadError: ''
       }))
@@ -38,7 +40,7 @@ Page({
   // 长按自己发起的饭局可以解散；别人发起的、已经解散的没有可做的操作，长按没有反应
   onLongPress(e) {
     const meal = this.data.list.filter((m) => m.id === e.currentTarget.dataset.id)[0]
-    if (!meal || !meal.owner || meal.status === 'DISSOLVED') return
+    if (!meal || !meal.owner || meal.standing || meal.status === 'DISSOLVED') return
     wx.showModal({
       title: `解散"${meal.title}"？`,
       content: meal.totalCount > 0
@@ -56,6 +58,16 @@ Page({
           .catch((err) => toast(err.message))
       }
     })
+  },
+
+  // 打开我的常用菜单。第一次点时后端会自动建好，之后一直是同一个
+  openStanding() {
+    if (this.openingStanding) return
+    this.openingStanding = true
+    request({ url: '/api/meal/standing', method: 'POST' })
+      .then((meal) => wx.navigateTo({ url: '/pages/meal-order/index?code=' + meal.shareCode }))
+      .catch((e) => toast(e.message))
+      .then(() => { this.openingStanding = false })
   },
 
   onCreate() {

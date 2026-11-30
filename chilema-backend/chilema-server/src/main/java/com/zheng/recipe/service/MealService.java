@@ -46,6 +46,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.zheng.recipe.common.BizConstants.MEAL_NORMAL;
+import static com.zheng.recipe.common.BizConstants.MEAL_STANDING;
+
 /**
  * @className MealService
  * @description 饭局拼单：发起饭局、好友凭分享码加入并点菜、汇总所有人的点菜结果
@@ -109,6 +112,7 @@ public class MealService {
         meal.setShareCode(UUID.randomUUID().toString().replace("-", "").substring(0, 16));
         // 发起时如果同意了订阅消息，先记一次提醒机会
         meal.setNotifyQuota(Boolean.TRUE.equals(request.getSubscribed()) ? 1 : 0);
+        meal.setStanding(MEAL_NORMAL);
         meal.setCreateTime(LocalDateTime.now());
         mealMapper.insert(meal);
 
@@ -135,6 +139,52 @@ public class MealService {
         vo.setShareCode(meal.getShareCode());
         vo.setOwner(true);
         vo.setMemberCount(1);
+        vo.setCreateTime(meal.getCreateTime());
+        return vo;
+    }
+
+    /**
+     * 取我的常用菜单，没有就建一个。常用菜单是一个长期有效的点菜链接：菜单就是我的全部菜谱，
+     * 发给家人或对象后，对方随时进来点，不用每次都新建饭局
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public MealVO standing() {
+        Long userId = UserContext.currentUserId();
+
+        // 1. 已经有了就直接用
+        Meal meal = mealMapper.selectOne(Wrappers.<Meal>lambdaQuery()
+                .eq(Meal::getOwnerId, userId)
+                .eq(Meal::getStanding, MEAL_STANDING)
+                .orderByAsc(Meal::getId)
+                .last("limit 1"));
+
+        // 2. 没有就新建。名称只是占位，展示时会换成"某某的常用菜单"，这样主人改了昵称也跟着变
+        if (meal == null) {
+            LocalDateTime now = LocalDateTime.now();
+            meal = new Meal();
+            meal.setOwnerId(userId);
+            meal.setTitle("常用菜单");
+            meal.setStatus(STATUS_OPEN);
+            meal.setShareCode(UUID.randomUUID().toString().replace("-", "").substring(0, 16));
+            meal.setNotifyQuota(0);
+            meal.setStanding(MEAL_STANDING);
+            meal.setCreateTime(now);
+            mealMapper.insert(meal);
+
+            MealMember member = new MealMember();
+            member.setMealId(meal.getId());
+            member.setUserId(userId);
+            member.setJoinTime(now);
+            mealMemberMapper.insert(member);
+        }
+
+        MealVO vo = new MealVO();
+        vo.setId(meal.getId());
+        vo.setTitle(meal.getTitle());
+        vo.setStatus(meal.getStatus());
+        vo.setShareCode(meal.getShareCode());
+        vo.setStanding(true);
+        vo.setOwner(true);
         vo.setCreateTime(meal.getCreateTime());
         return vo;
     }
@@ -171,13 +221,14 @@ public class MealService {
         List<MealVO> result = new ArrayList<>();
         for (Meal meal : meals) {
             MealVO vo = new MealVO();
+            User owner = ownerMap.get(meal.getOwnerId());
             vo.setId(meal.getId());
-            vo.setTitle(meal.getTitle());
+            vo.setStanding(isStanding(meal));
+            vo.setTitle(displayTitle(meal, owner));
             vo.setMealTime(meal.getMealTime());
             vo.setStatus(meal.getStatus());
             vo.setShareCode(meal.getShareCode());
             vo.setOwner(meal.getOwnerId().equals(userId));
-            User owner = ownerMap.get(meal.getOwnerId());
             vo.setOwnerName(owner == null ? "" : owner.getNickname());
             vo.setMemberCount(memberCountMap.getOrDefault(meal.getId(), 0L).intValue());
             vo.setTotalCount(totalCountMap.getOrDefault(meal.getId(), 0));
@@ -230,7 +281,12 @@ public class MealService {
         if (!STATUS_OPEN.equals(meal.getStatus())) {
             throw new BizException(STATUS_DISSOLVED.equals(meal.getStatus()) ? "饭局已解散，不能再点菜了" : "点菜已结束，不能再修改了");
         }
-        Long inMenu = mealRecipeMapper.selectCount(Wrappers.<MealRecipe>lambdaQuery()
+        // 常用菜单的范围是主人的全部菜谱；普通饭局的范围是发起时选的那几道
+        Long inMenu = isStanding(meal)
+                ? recipeMapper.selectCount(Wrappers.<Recipe>lambdaQuery()
+                .eq(Recipe::getId, request.getRecipeId())
+                .eq(Recipe::getUserId, meal.getOwnerId()))
+                : mealRecipeMapper.selectCount(Wrappers.<MealRecipe>lambdaQuery()
                 .eq(MealRecipe::getMealId, mealId)
                 .eq(MealRecipe::getRecipeId, request.getRecipeId()));
         if (inMenu == 0) {
@@ -384,6 +440,10 @@ public class MealService {
         if (STATUS_DISSOLVED.equals(meal.getStatus())) {
             throw new BizException("饭局已解散，不能再操作了");
         }
+        // 常用菜单长期有效，没有"结束"一说；想重新开始用"清空已点"
+        if (isStanding(meal)) {
+            throw new BizException("常用菜单一直开放，不需要结束");
+        }
         // 只更新状态这一列：整行回写会把刚被并发扣减的提醒次数覆盖回去
         mealMapper.update(null, Wrappers.<Meal>lambdaUpdate().eq(Meal::getId, mealId).set(Meal::getStatus, status));
     }
@@ -401,6 +461,9 @@ public class MealService {
         if (!meal.getOwnerId().equals(UserContext.currentUserId())) {
             throw new BizException("只有发起人可以解散饭局");
         }
+        if (isStanding(meal)) {
+            throw new BizException("常用菜单不能解散，不想用了不再分享即可");
+        }
 
         // 2. 已经解散过的直接当作成功，连点两次不报错
         if (STATUS_DISSOLVED.equals(meal.getStatus())) {
@@ -411,6 +474,30 @@ public class MealService {
         mealMapper.update(null, Wrappers.<Meal>lambdaUpdate()
                 .eq(Meal::getId, mealId)
                 .set(Meal::getStatus, STATUS_DISSOLVED));
+    }
+
+    /**
+     * 清空常用菜单里所有人已点的菜，开始新的一轮（比如今天的吃完了，明天重新点）。
+     * 参与人和各自的口味备注保留，忌口这类信息不用每次重填
+     */
+    public void reset(Long mealId) {
+        Meal meal = mealMapper.selectById(mealId);
+        if (meal == null || !meal.getOwnerId().equals(UserContext.currentUserId())) {
+            throw new BizException("只有菜单的主人可以清空");
+        }
+        if (!isStanding(meal)) {
+            throw new BizException("只有常用菜单可以清空重点");
+        }
+        mealOrderItemMapper.delete(Wrappers.<MealOrderItem>lambdaQuery().eq(MealOrderItem::getMealId, mealId));
+    }
+
+    private boolean isStanding(Meal meal) {
+        return meal.getStanding() != null && meal.getStanding() == MEAL_STANDING;
+    }
+
+    /** 展示用的名称：常用菜单显示成"某某的常用菜单"，普通饭局用发起时填的名称 */
+    private String displayTitle(Meal meal, User owner) {
+        return isStanding(meal) ? (owner == null ? "" : owner.getNickname()) + "的常用菜单" : meal.getTitle();
     }
 
     private Meal requireMember(Long mealId, Long userId) {
@@ -429,14 +516,24 @@ public class MealService {
 
     private MealDetailVO buildDetail(Meal meal, Long userId) {
         // 1. 查菜单（已被主人删除的菜谱会被逻辑删除过滤掉，不再展示）
-        List<Long> recipeIds = mealRecipeMapper.selectList(
-                        Wrappers.<MealRecipe>lambdaQuery().eq(MealRecipe::getMealId, meal.getId()))
-                .stream().map(MealRecipe::getRecipeId).collect(Collectors.toList());
-        List<Recipe> recipes = recipeIds.isEmpty() ? Collections.<Recipe>emptyList()
-                : recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
-                .in(Recipe::getId, recipeIds)
-                .orderByAsc(Recipe::getCategory)
-                .orderByAsc(Recipe::getId));
+        List<Recipe> recipes;
+        if (isStanding(meal)) {
+            // 1.1 常用菜单：主人现有的全部菜谱，主人新加的菜会自动出现在菜单里
+            recipes = recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
+                    .eq(Recipe::getUserId, meal.getOwnerId())
+                    .orderByAsc(Recipe::getCategory)
+                    .orderByAsc(Recipe::getId));
+        } else {
+            // 1.2 普通饭局：发起时选的那几道
+            List<Long> recipeIds = mealRecipeMapper.selectList(
+                            Wrappers.<MealRecipe>lambdaQuery().eq(MealRecipe::getMealId, meal.getId()))
+                    .stream().map(MealRecipe::getRecipeId).collect(Collectors.toList());
+            recipes = recipeIds.isEmpty() ? Collections.<Recipe>emptyList()
+                    : recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
+                    .in(Recipe::getId, recipeIds)
+                    .orderByAsc(Recipe::getCategory)
+                    .orderByAsc(Recipe::getId));
+        }
         Map<Long, Recipe> recipeMap = recipes.stream().collect(Collectors.toMap(Recipe::getId, Function.identity()));
 
         // 2. 查参与人及其用户信息
@@ -464,6 +561,16 @@ public class MealService {
             dish.setName(recipe.getName());
             dish.setCoverUrl(recipe.getCoverUrl());
             dish.setCategory(recipe.getCategory());
+            try {
+                List<IngredientDTO> ingredients = StringUtils.hasText(recipe.getIngredients())
+                        ? objectMapper.readValue(recipe.getIngredients(), new TypeReference<List<IngredientDTO>>() {
+                }) : Collections.<IngredientDTO>emptyList();
+                dish.setIngredientNames(ingredients.stream()
+                        .map(i -> i.getName() == null ? "" : i.getName()).collect(Collectors.joining(" ")));
+            } catch (JsonProcessingException e) {
+                // 食材数据损坏时当作没有食材，只影响忌口提示，不影响点菜
+                dish.setIngredientNames("");
+            }
             List<MealDetailVO.Orderer> orderers = new ArrayList<>();
             int total = 0;
             for (MealOrderItem item : itemsByRecipe.getOrDefault(recipe.getId(), Collections.<MealOrderItem>emptyList())) {
@@ -518,7 +625,8 @@ public class MealService {
         User owner = userMap.get(meal.getOwnerId());
         MealDetailVO vo = new MealDetailVO();
         vo.setId(meal.getId());
-        vo.setTitle(meal.getTitle());
+        vo.setStanding(isStanding(meal));
+        vo.setTitle(displayTitle(meal, owner));
         vo.setMealTime(meal.getMealTime());
         vo.setRemark(meal.getRemark());
         vo.setStatus(meal.getStatus());

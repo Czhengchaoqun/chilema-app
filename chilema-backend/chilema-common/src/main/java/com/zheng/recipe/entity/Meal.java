@@ -37,5 +37,8 @@ public class Meal {
     /** 主人还能收到几次"好友点菜"提醒。微信的订阅消息是用户同意一次才能发一条，所以要记次数 */
     private Integer notifyQuota;
 
+    /** 是否为"常用菜单"：1-是 0-普通饭局。常用菜单每人最多一个，长期有效，菜单就是主人的全部菜谱，不能结束也不能解散 */
+    private Integer standing;
+
     private LocalDateTime createTime;
 }

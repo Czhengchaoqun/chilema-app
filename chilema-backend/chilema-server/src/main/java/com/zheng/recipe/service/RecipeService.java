@@ -15,11 +15,13 @@ import com.zheng.recipe.dto.RecipeVO;
 import com.zheng.recipe.entity.Report;
 import com.zheng.recipe.dto.StepDTO;
 import com.zheng.recipe.entity.Favorite;
+import com.zheng.recipe.entity.Meal;
 import com.zheng.recipe.entity.MealMember;
 import com.zheng.recipe.entity.MealRecipe;
 import com.zheng.recipe.entity.Recipe;
 import com.zheng.recipe.entity.User;
 import com.zheng.recipe.mapper.FavoriteMapper;
+import com.zheng.recipe.mapper.MealMapper;
 import com.zheng.recipe.mapper.MealMemberMapper;
 import com.zheng.recipe.mapper.MealRecipeMapper;
 import com.zheng.recipe.mapper.RecipeMapper;
@@ -43,6 +45,7 @@ import java.util.stream.Collectors;
 
 import static com.zheng.recipe.common.BizConstants.AUDIT_NORMAL;
 import static com.zheng.recipe.common.BizConstants.AUDIT_PENDING;
+import static com.zheng.recipe.common.BizConstants.MEAL_STANDING;
 import static com.zheng.recipe.common.BizConstants.PUBLIC_NO;
 import static com.zheng.recipe.common.BizConstants.PUBLIC_YES;
 import static com.zheng.recipe.common.BizConstants.REPORT_PENDING;
@@ -78,6 +81,8 @@ public class RecipeService {
     private final MealRecipeMapper mealRecipeMapper;
 
     private final MealMemberMapper mealMemberMapper;
+
+    private final MealMapper mealMapper;
 
     private final UserMapper userMapper;
 
@@ -271,7 +276,7 @@ public class RecipeService {
         if (recipe == null) {
             throw new BizException("菜谱不存在或已删除");
         }
-        // 2. 权限：本人可看；公开到广场且审核正常的任何人可看；其余只有在"包含这道菜的饭局"里是参与人才可看（好友点菜时查看做法）
+        // 2. 权限：本人可看；公开到广场且审核正常的任何人可看；其余只有在"包含这道菜的饭局"或作者的常用菜单里是参与人才可看（好友点菜时查看做法）
         if (!recipe.getUserId().equals(userId) && !isPublic(recipe)) {
             List<Long> mealIds = mealRecipeMapper.selectList(
                             Wrappers.<MealRecipe>lambdaQuery().eq(MealRecipe::getRecipeId, id))
@@ -280,6 +285,18 @@ public class RecipeService {
                     Wrappers.<MealMember>lambdaQuery()
                             .eq(MealMember::getUserId, userId)
                             .in(MealMember::getMealId, mealIds)) > 0;
+            // 作者的常用菜单包含他的全部菜谱，参加了常用菜单的人同样可以看
+            if (!joined) {
+                Meal standing = mealMapper.selectOne(Wrappers.<Meal>lambdaQuery()
+                        .eq(Meal::getOwnerId, recipe.getUserId())
+                        .eq(Meal::getStanding, MEAL_STANDING)
+                        .orderByAsc(Meal::getId)
+                        .last("limit 1"));
+                joined = standing != null && mealMemberMapper.selectCount(
+                        Wrappers.<MealMember>lambdaQuery()
+                                .eq(MealMember::getUserId, userId)
+                                .eq(MealMember::getMealId, standing.getId())) > 0;
+            }
             if (!joined) {
                 throw new BizException("无权查看这道菜谱");
             }

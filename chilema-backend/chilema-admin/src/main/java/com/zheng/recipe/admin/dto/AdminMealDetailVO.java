@@ -18,6 +18,9 @@ public class AdminMealDetailVO {
 
     private String title;
 
+    /** 是否为常用菜单（长期有效、菜单是主人的全部菜谱），不是的话就是普通饭局 */
+    private boolean standing;
+
     private String mealTime;
 
     private String remark;

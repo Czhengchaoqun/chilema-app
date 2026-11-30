@@ -29,6 +29,24 @@
   color: var(--text-2);
   margin-top: 4rpx;
 }
+.head-members {
+  display: flex;
+  align-items: center;
+  margin-top: 12rpx;
+}
+/* 头像叠在一起排成一串，每个往左压住前一个一点 */
+.head-avatar {
+  width: 44rpx;
+  height: 44rpx;
+  margin-right: -12rpx;
+  font-size: 22rpx;
+  border: 2rpx solid #FFF8F2;
+}
+.head-count {
+  margin-left: 24rpx;
+  font-size: 22rpx;
+  color: var(--text-2);
+}
 .share-btn {
   flex-shrink: 0;
   height: 68rpx;
@@ -344,4 +362,17 @@
 }
 .gone-btn {
   margin-top: 40rpx;
+}
+
+.tips {
+  flex-shrink: 0;
+  margin: 20rpx 32rpx 0;
+  padding: 16rpx 24rpx;
+  border-radius: 16rpx;
+  background: #FFF6DB;
+  color: #8A6100;
+  font-size: 24rpx;
+}
+.tip {
+  padding: 4rpx 0;
 }

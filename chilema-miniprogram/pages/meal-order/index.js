@@ -1,6 +1,7 @@
 const { request, toast } = require('../../utils/request')
 const { coverStyle, thumbUrl } = require('../../utils/util')
 const { mealOrderTemplateId } = require('../../utils/config')
+const { buildTips } = require('../../utils/meal-tips')
 
 // 多人点菜靠定时拉取实现同步，间隔越短越"实时"，也越费流量
 const POLL_INTERVAL = 3000
@@ -17,6 +18,10 @@ Page({
     groups: [],
     // 被点过的菜，用于"按菜品"汇总
     orderedDishes: [],
+    // 页面顶部展示的前几位参与人头像
+    headMembers: [],
+    // 搭配和忌口提醒，显示在汇总面板里
+    tips: [],
     myCount: 0,
     activeCategory: 0,
     scrollTo: '',
@@ -122,7 +127,14 @@ Page({
       m.dishText = m.dishes.map((d) => `${d.name}×${d.quantity}`).join('、')
     })
 
-    const data = { detail, groups, orderedDishes, myCount }
+    const data = {
+      detail,
+      groups,
+      orderedDishes,
+      myCount,
+      headMembers: detail.members.slice(0, 5),
+      tips: buildTips(detail, orderedDishes)
+    }
     // 备注输入框只在首次加载时回填，之后轮询不覆盖，避免打字时内容被冲掉
     if (!this.remarkLoaded) {
       this.remarkLoaded = true
@@ -289,6 +301,30 @@ Page({
     })
   },
 
+  // 常用菜单没有"结束"，主人想开始新的一轮（比如今天的做完了）就清空大家已点的菜
+  onReset() {
+    const detail = this.data.detail
+    if (!detail.totalCount) {
+      toast('现在还没有人点菜')
+      return
+    }
+    wx.showModal({
+      title: '清空已点的菜？',
+      content: `大家已经点的 ${detail.totalCount} 份菜会清掉，重新开始点。参与的人和口味备注都保留。`,
+      confirmText: '清空',
+      confirmColor: '#E5484D',
+      success: (res) => {
+        if (!res.confirm) return
+        request({ url: `/api/meal/${detail.id}/reset`, method: 'POST' })
+          .then(() => {
+            wx.showToast({ title: '已清空，可以重新点了', icon: 'none' })
+            this.refresh(false)
+          })
+          .catch((e) => toast(e.message))
+      }
+    })
+  },
+
   goMeals() {
     wx.switchTab({ url: '/pages/meal-list/index' })
   },
@@ -309,8 +345,12 @@ Page({
     this.setData({ showShareTip: false })
     // 分享卡片用菜单里第一道有封面的菜做配图，比默认的页面截图更吸引人点开；都没有封面时用默认截图
     const withCover = (detail.menu || []).filter((d) => d.coverUrl)[0]
+    // 卡片标题里带上用餐时间，好友不用点开就知道是哪一顿；常用菜单没有具体的一顿，换一种说法
+    const when = detail.mealTime ? `（${detail.mealTime}）` : ''
     return {
-      title: `${detail.ownerName || '好友'}邀请你点菜：${detail.title || '来吃饭'}`,
+      title: detail.standing
+        ? `${detail.ownerName || '我'}的菜单，想吃什么随时点`
+        : `${detail.ownerName || '好友'}邀请你点菜：${detail.title || '来吃饭'}${when}`,
       path: '/pages/meal-order/index?code=' + this.code,
       imageUrl: withCover ? withCover.coverUrl : undefined
     }

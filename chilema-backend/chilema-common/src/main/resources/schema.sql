@@ -57,11 +57,13 @@ CREATE TABLE IF NOT EXISTS t_meal (
     status      VARCHAR(16)  NOT NULL,
     share_code  VARCHAR(32)  NOT NULL,
     notify_quota INT         NOT NULL DEFAULT 0,
+    standing    TINYINT      NOT NULL DEFAULT 0,
     create_time DATETIME     NOT NULL,
     CONSTRAINT uk_meal_share_code UNIQUE (share_code)
 );
 -- 给旧库补字段，说明同上
 ALTER TABLE t_meal ADD COLUMN notify_quota INT NOT NULL DEFAULT 0;
+ALTER TABLE t_meal ADD COLUMN standing TINYINT NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS t_meal_recipe (
     id        BIGINT AUTO_INCREMENT PRIMARY KEY,
