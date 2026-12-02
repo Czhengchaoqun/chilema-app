@@ -23,6 +23,6 @@ public class RecipeBatchResultVO {
     /** 没有操作成功的菜名，例如内容未通过检测 */
     private List<String> failedNames = new ArrayList<>();
 
-    /** 批量公开时，因为成品图是从其他平台导入的而没有公开的菜名 */
+    /** 批量公开时，因为成品图或步骤图是从其他平台导入的而没有公开的菜名 */
     private List<String> importedNames = new ArrayList<>();
 }

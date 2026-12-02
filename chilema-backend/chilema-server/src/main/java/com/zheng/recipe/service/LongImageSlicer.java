@@ -118,14 +118,18 @@ public class LongImageSlicer {
                     photos.add(copy);
                     kept++;
                 }
+                List<Integer> sectionTops = new ArrayList<>();
                 for (int k = 0; k < kept; k++) {
+                    sectionTops.add(photoFinder.sectionTop(source, found.get(k)));
                     photoFinder.mark(source, found.get(k), photos.size() - kept + k + 1);
                 }
-                // 3.2 不用切、也没标编号的原样返回；否则切段（只有 1 段时相当于重新存一遍）
+                // 3.2 不用切、也没标编号的原样返回；否则切段（只有 1 段时相当于重新存一遍）。
+                //     这张图最多切几段：总数里扣掉已经切出来的，再给后面每张图至少留一段
                 if (counts[i] <= 1 && kept == 0) {
                     result.add(images.get(i));
                 } else {
-                    result.addAll(cut(source, counts[i]));
+                    int limit = Math.max(1, maxPieces - result.size() - (images.size() - 1 - i));
+                    result.addAll(cut(source, ranges(source, sectionTops, counts[i], limit)));
                 }
             } catch (IOException | RuntimeException e) {
                 log.warn("处理截图失败，原样识别", e);
@@ -154,15 +158,63 @@ public class LongImageSlicer {
         }
     }
 
-    /** 把一张图从上到下切成 count 段，每一段存成 JPEG */
-    private List<String> cut(BufferedImage source, int count) throws IOException {
+    /**
+     * 算出一张图切成哪几段，每一段是 {上边, 下边}。
+     * 找到了照片时按步骤切：每一段从一张照片所在那一步的开头，到下一张照片所在那一步的开头，
+     * 这样一步的标题、照片和文字都在同一段里，模型不会把文字配给别的步骤。没找到照片、或这样切段数超了，就按固定高度切
+     *
+     * @param sectionTops 每张照片所在那一步的开头，从上到下
+     * @param count       按固定高度切时切几段
+     * @param limit       这张图最多切几段
+     */
+    private List<int[]> ranges(BufferedImage source, List<Integer> sectionTops, int count, int limit) {
+        int width = source.getWidth();
+        int height = source.getHeight();
+        List<int[]> ranges = new ArrayList<>();
+        // 1. 按步骤切。太靠近上一个分界的不单独成段；一段太高（比如最后一步后面跟着长长的评论区）再按高度细分
+        if (!sectionTops.isEmpty()) {
+            List<Integer> cuts = new ArrayList<>();
+            cuts.add(0);
+            for (int top : sectionTops) {
+                if (top - cuts.get(cuts.size() - 1) > width * 0.1) {
+                    cuts.add(top);
+                }
+            }
+            cuts.add(height);
+            for (int i = 0; i + 1 < cuts.size(); i++) {
+                int top = cuts.get(i);
+                int bottom = cuts.get(i + 1);
+                double ratio = (double) (bottom - top) / width;
+                int parts = ratio > LONG_RATIO ? (int) Math.ceil(ratio / PIECE_RATIO) : 1;
+                double step = (double) (bottom - top) / parts;
+                for (int k = 0; k < parts; k++) {
+                    // 步骤之间的分界不留重叠，同一步内部细分时才留，避免上一步的文字出现在下一段里
+                    int extra = (int) (step * OVERLAP);
+                    ranges.add(new int[]{(int) (top + k * step) - (k > 0 ? extra : 0), (int) (top + (k + 1) * step) + (k < parts - 1 ? extra : 0)});
+                }
+            }
+            if (ranges.size() <= limit) {
+                return ranges;
+            }
+            ranges.clear();
+        }
+        // 2. 按固定高度切
+        int parts = Math.max(1, Math.min(count, limit));
+        double step = (double) height / parts;
+        int extra = (int) (step * OVERLAP);
+        for (int k = 0; k < parts; k++) {
+            ranges.add(new int[]{Math.max(0, (int) (k * step) - extra), Math.min(height, (int) ((k + 1) * step) + extra)});
+        }
+        return ranges;
+    }
+
+    /** 按给定的上下边把一张图切开，每一段存成 JPEG */
+    private List<String> cut(BufferedImage source, List<int[]> ranges) throws IOException {
         double scale = Math.min(1.0, (double) MAX_WIDTH / source.getWidth());
-        double step = (double) source.getHeight() / count;
-        double extra = step * OVERLAP;
         List<String> pieces = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            int top = (int) Math.max(0, i * step - extra);
-            int height = (int) Math.min(source.getHeight(), (i + 1) * step + extra) - top;
+        for (int[] range : ranges) {
+            int top = range[0];
+            int height = range[1] - top;
             int outWidth = Math.max(1, (int) Math.round(source.getWidth() * scale));
             int outHeight = Math.max(1, (int) Math.round(height * scale));
             // 画到白底的 RGB 画布上再存成 JPEG：JPEG 没有透明通道，直接转会让透明区域变黑

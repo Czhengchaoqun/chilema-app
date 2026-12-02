@@ -52,7 +52,7 @@
     <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 2 && recipe.auditRemark}}" class="down-reason">下架原因：{{recipe.auditRemark}}。修改后重新保存，会再次提交审核。</view>
     <view wx:if="{{recipe.sourceAuthor}}" class="tiny source">改编自 {{recipe.sourceAuthor}} 的菜谱</view>
     <view wx:if="{{recipe.remark}}" class="remark muted">{{recipe.remark}}</view>
-    <view wx:if="{{recipe.mine && recipe.importedImage}}" class="own-photo">成品图是从{{recipe.importSource || '其他平台'}}导入的。做过之后拍一张换上，这道菜就能公开到广场了。</view>
+    <view wx:if="{{recipe.mine && recipe.importedImage}}" class="own-photo">图片是从{{recipe.importSource || '其他平台'}}导入的。做过之后换成自己拍的照片，这道菜就能公开到广场了。</view>
   </view>
 
   <view wx:if="{{recipe.ingredients.length}}" class="card">
@@ -72,7 +72,7 @@
       <view class="step-no">{{index + 1}}</view>
       <view class="step-body">
         <view wx:if="{{item.text}}" class="step-text">{{item.text}}</view>
-        <image wx:if="{{item.imageUrl}}" class="step-image" src="{{item.imageUrl}}" mode="widthFix" data-url="{{item.imageUrl}}" bindtap="preview" />
+        <image wx:for="{{item.images}}" wx:for-item="image" wx:for-index="imageIndex" wx:key="*this" class="step-image" src="{{image}}" mode="widthFix" data-step="{{index}}" data-index="{{imageIndex}}" bindtap="previewStep" />
       </view>
     </view>
   </view>

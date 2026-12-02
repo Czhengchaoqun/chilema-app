@@ -32,7 +32,7 @@ public class Recipe {
     /** 食材清单，JSON 数组：[{name, amount}] */
     private String ingredients;
 
-    /** 做法步骤，JSON 数组：[{text, imageUrl}] */
+    /** 做法步骤，JSON 数组：[{text, imageUrl, images}]。images 是这一步的全部图片，imageUrl 是其中第一张 */
     private String steps;
 
     private String remark;

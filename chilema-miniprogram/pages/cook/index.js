@@ -46,7 +46,10 @@ Page({
     }
   },
 
-  preview(e) {
-    wx.previewImage({ urls: [e.currentTarget.dataset.url] })
+  // 点步骤图看大图，可以左右滑着看这一步的全部图片
+  previewStep(e) {
+    const { step, index } = e.currentTarget.dataset
+    const images = this.data.recipe.steps[step].images
+    wx.previewImage({ urls: images, current: images[index] })
   }
 })

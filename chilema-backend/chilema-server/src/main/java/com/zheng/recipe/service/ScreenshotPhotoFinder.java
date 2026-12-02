@@ -108,6 +108,64 @@ public class ScreenshotPhotoFinder {
     }
 
     /**
+     * 一张照片所在的那一步从哪一行开始。常见的排版是"步骤标题、照片、文字"，所以从照片往上找：
+     * 越过照片上方的空白，再越过紧挨着的那一行标题，停在标题上面的空白里
+     *
+     * @return 这一步开始的纵坐标（原图上的像素行）。照片上方不是这种排版时，返回照片上边缘稍靠上的位置
+     */
+    public int sectionTop(BufferedImage image, Rectangle photo) {
+        int width = image.getWidth();
+        int gapLimit = (int) (width * 0.1);
+        int titleLimit = (int) (width * 0.14);
+        int stepX = Math.max(1, width / ANALYZE_WIDTH);
+        // 1. 取照片上方一小片区域的底色
+        Map<Integer, Integer> colorCount = new HashMap<>();
+        int from = Math.max(0, photo.y - gapLimit - titleLimit - gapLimit);
+        for (int y = from; y < photo.y; y += stepX) {
+            for (int x = 0; x < width; x += stepX) {
+                colorCount.merge(rough(image.getRGB(x, y)), 1, Integer::sum);
+            }
+        }
+        if (colorCount.isEmpty()) {
+            return 0;
+        }
+        int background = mainColor(colorCount);
+        // 2. 从照片上边缘往上走：空白 -> 标题 -> 空白
+        int y = photo.y - 1;
+        int gapEnd = y;
+        while (y >= from && photo.y - y <= gapLimit && blankRow(image, y, background, stepX)) {
+            y--;
+        }
+        int titleBottom = y;
+        while (y >= from && titleBottom - y <= titleLimit && !blankRow(image, y, background, stepX)) {
+            y--;
+        }
+        // 3. 没找到"空白 + 一行标题 + 空白"的结构（上面紧挨着大段文字或别的照片），就从照片上方的空白处开始
+        if (titleBottom == gapEnd || y < from || !blankRow(image, y, background, stepX)) {
+            return Math.max(0, (titleBottom + gapEnd) / 2);
+        }
+        int blankBottom = y;
+        while (y >= from && blankBottom - y <= gapLimit && blankRow(image, y, background, stepX)) {
+            y--;
+        }
+        return Math.max(0, (y + blankBottom) / 2);
+    }
+
+    /** 这一行是不是空白：几乎全是底色 */
+    private boolean blankRow(BufferedImage image, int y, int background, int stepX) {
+        int filled = 0;
+        int total = 0;
+        for (int x = 0; x < image.getWidth(); x += stepX) {
+            int rgb = image.getRGB(x, y);
+            if (rough(rgb) != background && differs(rgb, background)) {
+                filled++;
+            }
+            total++;
+        }
+        return filled <= total * 0.01;
+    }
+
+    /**
      * 在照片的左上角画一个红底白字的编号。数字用笔画拼出来，不依赖服务器上装了什么字体
      */
     public void mark(BufferedImage image, Rectangle photo, int number) {

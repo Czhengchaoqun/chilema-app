@@ -16,7 +16,7 @@
 
   <view class="label label-gap">成品图<text class="tiny">　最多 {{maxImages}} 张，第一张是封面{{form.images.length > 1 ? '，长按可拖动排序' : ''}}</text></view>
   <view class="photos">
-    <view wx:for="{{form.images}}" wx:key="*this" class="photo photo-item {{index === dragIndex ? 'photo-dragging' : ''}}" data-index="{{index}}" bindtap="onImageTap" bindlongpress="onDragStart" bindtouchmove="onDragMove" bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">
+    <view wx:for="{{form.images}}" wx:key="*this" class="photo photo-item {{dragStep < 0 && index === dragIndex ? 'photo-dragging' : ''}}" data-index="{{index}}" bindtap="onImageTap" bindlongpress="onDragStart" bindtouchmove="onDragMove" bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">
       <image class="cover" src="{{item}}" mode="aspectFill" />
       <view wx:if="{{index === 0}}" class="photo-badge">封面</view>
       <view class="photo-del" data-index="{{index}}" catchtap="removeImage">×</view>
@@ -42,7 +42,7 @@
   <view class="public-text">
     <view>公开到广场</view>
     <view class="tiny">打开后所有人都能看到这道菜，也可以复制到自己的菜谱里</view>
-    <view wx:if="{{form.importSource}}" class="tiny import-tip">从{{form.importSource}}导入的图片不能公开，换成自己拍的照片后才可以</view>
+    <view wx:if="{{form.importSource}}" class="tiny import-tip">从{{form.importSource}}导入的图片（包括步骤图）不能公开，换成自己拍的照片后才可以</view>
   </view>
   <switch checked="{{form.publicFlag}}" color="#F26B3A" bindchange="onPublic" />
 </view>
@@ -68,10 +68,17 @@
         <view class="row-del" data-index="{{index}}" bindtap="removeStep">删除</view>
       </view>
       <textarea class="step-text" auto-height placeholder="这一步怎么做" placeholder-class="tiny" maxlength="300" value="{{item.text}}" data-index="{{index}}" bindinput="onStep" />
-      <view class="step-image" data-index="{{index}}" bindtap="chooseStepImage">
-        <image wx:if="{{item.imageUrl}}" class="cover" src="{{item.imageUrl}}" mode="aspectFill" />
-        <view wx:else class="tiny">+ 步骤图（可选）</view>
+      <!-- 步骤图：点开看大图，右上角删除，长按拖动排序 -->
+      <view class="step-photos">
+        <view wx:for="{{item.images}}" wx:for-item="image" wx:for-index="imageIndex" wx:key="*this" class="step-photo step-photo-{{index}} {{dragStep === index && imageIndex === dragIndex ? 'photo-dragging' : ''}}" data-step="{{index}}" data-index="{{imageIndex}}" bindtap="previewStepImage" bindlongpress="onDragStart" bindtouchmove="onDragMove" bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">
+          <image class="cover" src="{{image}}" mode="aspectFill" />
+          <view class="photo-del" data-step="{{index}}" data-index="{{imageIndex}}" catchtap="removeStepImage">×</view>
+        </view>
+        <view wx:if="{{item.images.length < maxStepImages}}" class="step-photo step-photo-add" data-step="{{index}}" bindtap="chooseStepImage">
+          <view class="tiny">+ 步骤图</view>
+        </view>
       </view>
+      <view wx:if="{{item.images.length > 1}}" class="tiny step-photos-tip">长按图片可以拖动排序</view>
     </view>
     <view class="add-line" bindtap="addStep">+ 添加一步</view>
   </view>

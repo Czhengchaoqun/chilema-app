@@ -1,4 +1,4 @@
-const { request, upload, chooseImage, chooseImages, toast, TIMEOUT_SLOW } = require('../../utils/request')
+const { request, upload, chooseImages, toast, TIMEOUT_SLOW } = require('../../utils/request')
 
 // 新菜谱写到一半退出时自动存到本地，下次进来可以接着写
 const DRAFT_KEY = 'recipe_draft'
@@ -9,6 +9,8 @@ const PRESET_CATEGORIES = ['荤菜', '素菜', '汤羹', '主食', '凉菜', '�
 const MEAL_TYPES = ['早餐', '午餐', '晚餐']
 // 成品图最多几张，与后端的限制保持一致
 const MAX_IMAGES = 9
+// 一步最多配几张图，与后端的限制保持一致
+const MAX_STEP_IMAGES = 6
 // 粘贴的内容里带有小红书的分享链接时，走"链接导入"；否则当作一段菜谱文字来识别
 const SHARE_LINK = /https?:\/\/[^\s]*(xhslink\.|xiaohongshu\.com)/
 // 截图识别一次最多选几张、每张转成文字后最长多少，与后端的限制保持一致
@@ -22,6 +24,11 @@ const IMPORT_WAYS = [
 ]
 // 一次请求里所有图片合计最长多少，网关只收 12MB 以内的请求
 const MAX_TOTAL_CHARS = 9000000
+
+// 把一步整理成表单里的样子。早期一步只有一张图（imageUrl），统一成图片列表
+function toFormStep(step) {
+  return { text: step.text || '', images: step.images || (step.imageUrl ? [step.imageUrl] : []) }
+}
 
 function emptyForm() {
   return { id: null, name: '', images: [], category: '', mealTypes: [], ingredients: [], steps: [], remark: '', publicFlag: false, importSource: '', sourceText: '' }
@@ -38,8 +45,11 @@ Page({
     categories: PRESET_CATEGORIES,
     mealChips: mealChips([]),
     maxImages: MAX_IMAGES,
-    // 正在拖动的成品图现在排在第几张，-1 表示没有在拖
+    maxStepImages: MAX_STEP_IMAGES,
+    // 正在拖动的图现在排在第几张，-1 表示没有在拖
     dragIndex: -1,
+    // 正在拖的是哪一步的步骤图；-1 表示拖的是成品图
+    dragStep: -1,
     // 是否展开食材、步骤、备注。手动录入时默认收起，只需要菜名
     showMore: false,
     showPaste: false,
@@ -66,7 +76,7 @@ Page({
             category: r.category,
             mealTypes: r.mealTypes || [],
             ingredients: r.ingredients,
-            steps: r.steps.map((s) => ({ text: s.text || '', imageUrl: s.imageUrl || '' })),
+            steps: r.steps.map(toFormStep),
             remark: r.remark || '',
             publicFlag: r.publicFlag,
             importSource: r.importSource || '',
@@ -93,6 +103,7 @@ Page({
             // 支持多张成品图之前存下的草稿只有一张封面，转成图片列表
             if (!form.images.length && draft.coverUrl) form.images = [draft.coverUrl]
             delete form.coverUrl
+            form.steps = (form.steps || []).map(toFormStep)
             this.setData({ form, mealChips: mealChips(form.mealTypes), showMore: true })
           } else {
             wx.removeStorageSync(DRAFT_KEY)
@@ -176,22 +187,33 @@ Page({
     this.setData({ 'form.images': images })
   },
 
-  // ---------- 成品图拖动排序：长按一张图开始，手指移到哪个格子，这张图就挪到哪个位置 ----------
+  // ---------- 拖动排序：长按一张图开始，手指移到哪个格子，这张图就挪到哪个位置。成品图和每一步的步骤图共用 ----------
+
+  // 正在拖的那一组图在表单里的位置和内容。step 为 -1 是成品图，否则是第 step 步的步骤图
+  dragPath(step) {
+    return step < 0 ? 'form.images' : `form.steps[${step}].images`
+  },
+
+  dragImages(step) {
+    return step < 0 ? this.data.form.images : this.data.form.steps[step].images
+  },
 
   onDragStart(e) {
-    if (this.data.form.images.length < 2) return
     const index = e.currentTarget.dataset.index
+    // 步骤图的格子上带着它是第几步，成品图的格子没有
+    const step = e.currentTarget.dataset.step === undefined ? -1 : e.currentTarget.dataset.step
+    if (this.dragImages(step).length < 2) return
     this.dragWanted = true
     // 1. 量出每个格子的中心点。用整页坐标（加上页面已经滚动的距离），这样即使拖动中页面动了也不会算错
     wx.createSelectorQuery()
-      .selectAll('.photo-item').boundingClientRect()
+      .selectAll(step < 0 ? '.photo-item' : '.step-photo-' + step).boundingClientRect()
       .selectViewport().scrollOffset()
       .exec((res) => {
         // 2. 量的过程是异步的，手指这时可能已经抬起来了，那就不进入拖动
         if (!this.dragWanted || !res[0] || !res[0].length) return
         const scrollTop = res[1].scrollTop
         this.dragSlots = res[0].map((r) => ({ x: r.left + r.width / 2, y: r.top + scrollTop + r.height / 2 }))
-        this.setData({ dragIndex: index })
+        this.setData({ dragIndex: index, dragStep: step })
         wx.vibrateShort({ type: 'light' })
       })
   },
@@ -212,14 +234,14 @@ Page({
     })
     if (to === from) return
     // 2. 把拖着的这张挪到那个位置，中间的图依次让位
-    const images = this.data.form.images.slice()
+    const images = this.dragImages(this.data.dragStep).slice()
     images.splice(to, 0, images.splice(from, 1)[0])
-    this.setData({ 'form.images': images, dragIndex: to })
+    this.setData({ [this.dragPath(this.data.dragStep)]: images, dragIndex: to })
   },
 
   onDragEnd() {
     this.dragWanted = false
-    if (this.data.dragIndex >= 0) this.setData({ dragIndex: -1 })
+    if (this.data.dragIndex >= 0) this.setData({ dragIndex: -1, dragStep: -1 })
   },
 
   // 点第一张（封面）直接看大图；点其他的可以选择设为封面
@@ -274,7 +296,7 @@ Page({
   // ---------- 步骤 ----------
 
   addStep() {
-    this.setData({ 'form.steps': this.data.form.steps.concat({ text: '', imageUrl: '' }) })
+    this.setData({ 'form.steps': this.data.form.steps.concat({ text: '', images: [] }) })
   },
 
   removeStep(e) {
@@ -287,22 +309,41 @@ Page({
     this.setData({ [`form.steps[${e.currentTarget.dataset.index}].text`]: e.detail.value })
   },
 
+  // 给一步添加步骤图，可以一次选多张
   chooseStepImage(e) {
-    const index = e.currentTarget.dataset.index
-    chooseImage().then((path) => {
-      if (!path) return
-      wx.showLoading({ title: '上传中' })
+    const step = e.currentTarget.dataset.step
+    chooseImages(MAX_STEP_IMAGES - this.data.form.steps[step].images.length).then((paths) => {
+      if (!paths.length) return
+      // 一张一张传，传好一张显示一张；中途某一张失败就停下来，已经传好的保留
+      let chain = Promise.resolve()
+      paths.forEach((path, i) => {
+        chain = chain
+          .then(() => {
+            wx.showLoading({ title: `上传中 ${i + 1}/${paths.length}`, mask: true })
+            return upload(path)
+          })
+          .then((url) => this.setData({ [`form.steps[${step}].images`]: this.data.form.steps[step].images.concat(url) }))
+      })
       // 微信里"加载中"和提示共用一个位置，关掉加载中会把刚弹出的提示一起关掉，所以一律先关加载中、再弹提示
-      upload(path)
-        .then((url) => {
-          wx.hideLoading()
-          this.setData({ [`form.steps[${index}].imageUrl`]: url })
-        })
-        .catch((err) => {
-          wx.hideLoading()
-          toast(err.message)
-        })
+      chain.then(() => wx.hideLoading(), (err) => {
+        wx.hideLoading()
+        toast(err.message)
+      })
     })
+  },
+
+  removeStepImage(e) {
+    const { step, index } = e.currentTarget.dataset
+    const images = this.data.form.steps[step].images.slice()
+    images.splice(index, 1)
+    this.setData({ [`form.steps[${step}].images`]: images })
+  },
+
+  // 点步骤图看大图，可以左右滑着看这一步的全部图片
+  previewStepImage(e) {
+    const { step, index } = e.currentTarget.dataset
+    const images = this.data.form.steps[step].images
+    wx.previewImage({ urls: images, current: images[index] })
   },
 
   // ---------- 智能识别 ----------
@@ -447,7 +488,7 @@ Page({
       'form.category': category,
       'form.ingredients': (draft.ingredients || []).map((i) => ({ name: i.name || '', amount: i.amount || '' })),
       // 截图识别会把截图里每一步的照片取出来，和步骤一一对应
-      'form.steps': (draft.steps || []).map((text, i) => ({ text, imageUrl: (draft.stepImages || [])[i] || '' })),
+      'form.steps': (draft.steps || []).map((text, i) => ({ text, images: (draft.stepImages || [])[i] ? [draft.stepImages[i]] : [] })),
       'form.remark': draft.remark || '',
       'form.importSource': draft.importSource || '',
       'form.sourceText': draft.sourceText || sourceText || '',

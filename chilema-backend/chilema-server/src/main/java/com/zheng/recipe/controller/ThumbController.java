@@ -29,10 +29,10 @@ public class ThumbController {
 
     /**
      * 把图片地址里的 /files/ 换成 /files/thumb/ 就是它的缩略图地址。
-     * 路径变量用正则限定为"8 位日期 / 32 位十六进制文件名.图片扩展名"，其他形式一律匹配不到，无法用来读取任意文件。
+     * 路径变量用正则限定为"8 位日期 / 32 位十六进制文件名.图片扩展名"（从其他平台导入的图片文件名前面多一个 imp_），其他形式一律匹配不到，无法用来读取任意文件。
      * 和 /files/** 一样不需要登录：小程序的 image 组件加载图片时带不了 token
      */
-    @GetMapping("/files/thumb/{day:\\d{8}}/{name:[0-9a-f]{32}\\.(?:jpg|jpeg|png|gif|webp)}")
+    @GetMapping("/files/thumb/{day:\\d{8}}/{name:(?:imp_)?[0-9a-f]{32}\\.(?:jpg|jpeg|png|gif|webp)}")
     public ResponseEntity<Resource> thumb(@PathVariable String day, @PathVariable String name) {
         Path file = fileService.thumbnail(day + "/" + name);
         if (file == null) {

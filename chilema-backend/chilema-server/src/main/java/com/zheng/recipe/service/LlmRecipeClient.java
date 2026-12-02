@@ -44,12 +44,20 @@ public class LlmRecipeClient {
 
     private static final int CONNECT_TIMEOUT_MILLIS = 10000;
 
+    /** 格式说明里步骤那一段的占位，发请求时换成上面两种写法之一 */
+    private static final String STEPS_MARK = "<steps>";
+
     /** 告诉模型按什么格式回答。不依赖各家不完全一致的"JSON 模式"，直接在指令里写清楚 */
     private static final String FORMAT_PROMPT = "\n只输出一个 JSON 对象，不要输出任何其他文字，也不要用代码块包起来。格式：\n"
             + "{\"name\":\"菜名\",\"category\":\"荤菜、素菜、汤羹、主食、凉菜、甜品、饮品、其他 之一\","
             + "\"ingredients\":[{\"name\":\"食材\",\"amount\":\"用量，没写就留空\"}],"
-            + "\"steps\":[\"第一步的做法\",\"第二步的做法\"],\"remark\":\"小贴士，没有就留空\"}\n"
+            + "\"steps\":" + STEPS_MARK + ",\"remark\":\"小贴士，没有就留空；有多条时每条单独一行，前面加上 1. 2. 3. 这样的序号\"}\n"
             + "菜名只写这道菜本身的名字，去掉\"超下饭\"\"一口沦陷\"这类宣传语，不超过 15 个字。";
+
+    /** 普通情况下步骤是一串文字；图片里的照片标了编号时，每一步的文字和它配的照片编号成对输出，这样两者不会错位 */
+    private static final String STEPS_PLAIN = "[\"第一步的做法\",\"第二步的做法\"]";
+    private static final String STEPS_WITH_PHOTO = "[{\"text\":\"这一步的文字，只有照片没有文字时留空\",\"photo\":这一步配的照片的编号，没有照片填 0}],"
+            + "\"coverPhoto\":最能代表这道菜成品的那张照片的编号，没有填 0";
 
     private final AppProperties appProperties;
 
@@ -64,10 +72,11 @@ public class LlmRecipeClient {
      * @param systemPrompt 对模型的总体要求
      * @param userText     这一次要整理的内容或说明
      * @param images       图片，每张是一个 data:image/...;base64,... 形式的字符串；只识别文字时传空列表
+     * @param withPhotos   图片里的照片是否标了编号。标了的话让模型同时说明成品图和每一步配的是哪张
      * @param readTimeoutMillis 最多等模型多久。调用方后面还有别的事要做时传短一些，免得整个请求超时
      * @return 整理出的草稿；内容不是菜谱时菜名为空串。调用失败时抛出 BizException
      */
-    public RecipeDraft recognize(String systemPrompt, String userText, List<String> images, int readTimeoutMillis) {
+    public RecipeDraft recognize(String systemPrompt, String userText, List<String> images, boolean withPhotos, int readTimeoutMillis) {
         AppProperties.Llm llm = appProperties.getLlm();
 
         // 1. 组装请求。带图片时用看图模型，图片以内嵌的方式放在文字说明前面
@@ -75,7 +84,7 @@ public class LlmRecipeClient {
         body.put("model", images.isEmpty() ? llm.getTextModel() : llm.getVisionModel());
         body.put("temperature", 0.1);
         ArrayNode messages = body.putArray("messages");
-        messages.addObject().put("role", "system").put("content", systemPrompt + FORMAT_PROMPT);
+        messages.addObject().put("role", "system").put("content", systemPrompt + FORMAT_PROMPT.replace(STEPS_MARK, withPhotos ? STEPS_WITH_PHOTO : STEPS_PLAIN));
         ObjectNode user = messages.addObject().put("role", "user");
         if (images.isEmpty()) {
             user.put("content", userText);
@@ -128,6 +137,17 @@ public class LlmRecipeClient {
         RecipeDraft draft;
         try {
             json = objectMapper.readTree(answer.substring(start, end + 1));
+            // 步骤是"文字 + 照片编号"成对给的时候，拆成草稿里的两个列表：steps 放文字，stepPhotos 放编号
+            if (json.isObject() && json.path("steps").isArray() && json.path("steps").path(0).isObject()) {
+                ArrayNode texts = objectMapper.createArrayNode();
+                ArrayNode stepPhotoNumbers = objectMapper.createArrayNode();
+                for (JsonNode step : json.path("steps")) {
+                    texts.add(step.path("text").asText(""));
+                    stepPhotoNumbers.add(step.path("photo").asInt(0));
+                }
+                ((ObjectNode) json).set("steps", texts);
+                ((ObjectNode) json).set("stepPhotos", stepPhotoNumbers);
+            }
             draft = objectMapper.readerFor(RecipeDraft.class)
                     .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                     .readValue(json);
@@ -157,9 +177,10 @@ public class LlmRecipeClient {
         if (draft.getSteps() != null) {
             for (int i = 0; i < draft.getSteps().size(); i++) {
                 String step = draft.getSteps().get(i);
-                if (StringUtils.hasText(step) && steps.size() < MAX_ROWS) {
+                Integer photo = draft.getStepPhotos() != null && i < draft.getStepPhotos().size() ? draft.getStepPhotos().get(i) : null;
+                // 没有文字但配了照片的步骤要留着：有的菜谱某一步只有一张图
+                if ((StringUtils.hasText(step) || (photo != null && photo > 0)) && steps.size() < MAX_ROWS) {
                     steps.add(limit(step, MAX_STEP));
-                    Integer photo = draft.getStepPhotos() != null && i < draft.getStepPhotos().size() ? draft.getStepPhotos().get(i) : null;
                     stepPhotos.add(photo == null ? 0 : photo);
                 }
             }

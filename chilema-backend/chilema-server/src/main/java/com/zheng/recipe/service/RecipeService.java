@@ -64,6 +64,9 @@ public class RecipeService {
 
     private static final String DEFAULT_CATEGORY = "其他";
 
+    /** 一步最多配几张图 */
+    private static final int MAX_STEP_IMAGES = 6;
+
     /** 可选的用餐时段，保存时按这个顺序存 */
     private static final List<String> MEAL_TYPES = Arrays.asList("早餐", "午餐", "晚餐");
 
@@ -76,7 +79,7 @@ public class RecipeService {
     /** 广场排序方式：最多人收录。其余取值一律按最新排序 */
     private static final String SORT_HOT = "hot";
 
-    private static final String IMPORTED_IMAGE_TIP = "成品图里有从其他平台导入的图片，换成自己拍的照片后才能公开";
+    private static final String IMPORTED_IMAGE_TIP = "成品图或步骤图里有从其他平台导入的图片，换成自己拍的照片后才能公开";
 
     private static final String BATCH_PUBLISH = "publish";
     private static final String BATCH_UNPUBLISH = "unpublish";
@@ -144,10 +147,26 @@ public class RecipeService {
                 : request.getIngredients().stream()
                 .filter(i -> i != null && StringUtils.hasText(i.getName()))
                 .collect(Collectors.toList());
-        List<StepDTO> steps = request.getSteps() == null ? new ArrayList<>()
-                : request.getSteps().stream()
-                .filter(s -> s != null && (StringUtils.hasText(s.getText()) || StringUtils.hasText(s.getImageUrl())))
-                .collect(Collectors.toList());
+        List<StepDTO> steps = new ArrayList<>();
+        if (request.getSteps() != null) {
+            for (StepDTO step : request.getSteps()) {
+                if (step == null) {
+                    continue;
+                }
+                // 步骤图：新版小程序传 images（可以多张），旧版只传 imageUrl（一张）。统一存成 images，imageUrl 保持为第一张
+                List<String> stepImages = new ArrayList<>();
+                if (step.getImages() != null) {
+                    step.getImages().stream().filter(StringUtils::hasText).limit(MAX_STEP_IMAGES).forEach(stepImages::add);
+                } else if (StringUtils.hasText(step.getImageUrl())) {
+                    stepImages.add(step.getImageUrl());
+                }
+                step.setImages(stepImages);
+                step.setImageUrl(stepImages.isEmpty() ? "" : stepImages.get(0));
+                if (StringUtils.hasText(step.getText()) || !stepImages.isEmpty()) {
+                    steps.add(step);
+                }
+            }
+        }
         try {
             recipe.setIngredients(objectMapper.writeValueAsString(ingredients));
             recipe.setSteps(objectMapper.writeValueAsString(steps));
@@ -173,8 +192,8 @@ public class RecipeService {
         if (wantPublic) {
             // 4.1 被限制的用户不能公开
             assertCanPublish(userId);
-            // 4.2 成品图里还有从其他平台导入的图片时不能公开：那是别人的图，自己留着看可以，不能再往外传播
-            if (images.stream().anyMatch(FileService::hasImported)) {
+            // 4.2 成品图、步骤图里还有从其他平台导入的图片时不能公开：那是别人的图，自己留着看可以，不能再往外传播
+            if (FileService.hasImported(recipe.getImages()) || FileService.hasImported(recipe.getSteps())) {
                 throw new BizException(IMPORTED_IMAGE_TIP);
             }
             // 4.3 需要人工审核的进入待审核状态
@@ -235,8 +254,8 @@ public class RecipeService {
                     countPublished(result, auditStatus);
                     continue;
                 }
-                // 4.2 成品图里还有从其他平台导入的图片的不公开，单独告诉用户
-                if (FileService.hasImported(recipe.getImages())) {
+                // 4.2 成品图、步骤图里还有从其他平台导入的图片的不公开，单独告诉用户
+                if (FileService.hasImported(recipe.getImages()) || FileService.hasImported(recipe.getSteps())) {
                     result.getImportedNames().add(recipe.getName());
                     continue;
                 }
@@ -629,7 +648,7 @@ public class RecipeService {
         vo.setSourceRecipeId(recipe.getSourceRecipeId());
         vo.setSourceAuthor(recipe.getSourceAuthor());
         vo.setImportSource(recipe.getImportSource());
-        vo.setImportedImage(FileService.hasImported(recipe.getImages()));
+        vo.setImportedImage(FileService.hasImported(recipe.getImages()) || FileService.hasImported(recipe.getSteps()));
         vo.setMealTypes(StringUtils.hasText(recipe.getMealTypes())
                 ? Arrays.stream(recipe.getMealTypes().split(",")).filter(StringUtils::hasText).collect(Collectors.toList())
                 : Collections.<String>emptyList());
@@ -655,6 +674,13 @@ public class RecipeService {
             ingredients = Collections.emptyList();
             steps = Collections.emptyList();
             images = Collections.emptyList();
+        }
+        // 支持一步多张图之前保存的步骤只有 imageUrl，补成图片列表，小程序统一按列表展示
+        for (StepDTO step : steps) {
+            if (step.getImages() == null) {
+                step.setImages(StringUtils.hasText(step.getImageUrl())
+                        ? Collections.singletonList(step.getImageUrl()) : Collections.<String>emptyList());
+            }
         }
         vo.setIngredientCount(ingredients.size());
         vo.setStepCount(steps.size());
