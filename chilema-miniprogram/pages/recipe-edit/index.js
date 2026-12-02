@@ -1,5 +1,4 @@
 const { request, upload, chooseImage, chooseImages, toast, TIMEOUT_SLOW } = require('../../utils/request')
-const { toDataUrls } = require('../../utils/slice-image')
 
 // 新菜谱写到一半退出时自动存到本地，下次进来可以接着写
 const DRAFT_KEY = 'recipe_draft'
@@ -12,9 +11,8 @@ const MEAL_TYPES = ['早餐', '午餐', '晚餐']
 const MAX_IMAGES = 9
 // 粘贴的内容里带有小红书的分享链接时，走"链接导入"；否则当作一段菜谱文字来识别
 const SHARE_LINK = /https?:\/\/[^\s]*(xhslink\.|xiaohongshu\.com)/
-// 截图识别一次最多选几张；长截图会切成几段，所有图加起来最多多少段、每段转成文字后最长多少，与后端的限制保持一致
-const MAX_SHOTS = 4
-const MAX_PIECES = 9
+// 截图识别一次最多选几张、每张转成文字后最长多少，与后端的限制保持一致
+const MAX_SHOTS = 10
 const MAX_SHOT_CHARS = 2800000
 // 一次请求里所有图片合计最长多少，网关只收 12MB 以内的请求
 const MAX_TOTAL_CHARS = 9000000
@@ -41,7 +39,11 @@ Page({
     showPaste: false,
     pasteText: '',
     maxShots: MAX_SHOTS,
-    saving: false
+    saving: false,
+    // 导入、识别时的进度面板：一共哪几步、现在到第几步
+    showProgress: false,
+    progressSteps: [],
+    progressIndex: 0
   },
 
   onLoad(options) {
@@ -98,6 +100,7 @@ Page({
   // 页面被关掉或切到后台时存草稿。只存新增的、填了菜名且还没保存成功的内容
   onUnload() {
     this.saveDraft()
+    clearTimeout(this.progressTimer)
   },
 
   onHide() {
@@ -296,6 +299,35 @@ Page({
 
   // ---------- 智能识别 ----------
 
+  // 打开进度面板。steps 是各步的说明；waits[i] 是第 i 步停留多少毫秒后自动进到下一步，
+  // 不填的那一步要等调用 nextProgress 才往下走。
+  // 后端一次请求做完所有事，中途不回报进度，所以请求发出后的几步是按通常耗时估的，最后一步会一直停到真正结束
+  startProgress(steps, waits) {
+    this.progressWaits = waits
+    this.setData({ showProgress: true, progressSteps: steps, progressIndex: 0 })
+    this.scheduleProgress()
+  },
+
+  scheduleProgress() {
+    clearTimeout(this.progressTimer)
+    const wait = this.progressWaits[this.data.progressIndex]
+    if (wait) this.progressTimer = setTimeout(() => this.nextProgress(), wait)
+  },
+
+  nextProgress() {
+    if (!this.data.showProgress || this.data.progressIndex >= this.data.progressSteps.length - 1) return
+    this.setData({ progressIndex: this.data.progressIndex + 1 })
+    this.scheduleProgress()
+  },
+
+  // 进度面板打开时拦住下面页面的滑动
+  noop() {},
+
+  stopProgress() {
+    clearTimeout(this.progressTimer)
+    this.setData({ showProgress: false })
+  },
+
   openPaste() {
     this.setData({ showPaste: true })
     // 用户多半是刚在小红书里复制了链接再过来的：输入框还空着、剪贴板里又正好是分享链接时，直接替他填上
@@ -332,50 +364,63 @@ Page({
       toast('先粘贴分享链接或一段菜谱文字')
       return
     }
-    // 链接导入要打开对方页面并转存图片，比识别文字慢一些，提示语也不一样
+    // 链接导入要打开对方页面、转存图片、读图上的字，比识别文字慢，步骤也多
     const isLink = SHARE_LINK.test(text)
-    wx.showLoading({ title: isLink ? '导入中，约二十秒' : '识别中', mask: true })
+    if (isLink) {
+      this.startProgress(['正在打开笔记', '正在转存图片', '正在读图片上的用量', '正在整理食材和步骤'], [2000, 3000, 7000])
+    } else {
+      this.startProgress(['正在阅读文字', '正在整理食材和步骤'], [2000])
+    }
     request({ url: isLink ? '/api/recipe/import/link' : '/api/recipe/recognize/text', method: 'POST', data: { text }, timeout: TIMEOUT_SLOW })
       .then((draft) => {
-        wx.hideLoading()
+        this.stopProgress()
         // 粘贴的是文字时，这段文字本身就是原文
         this.applyDraft(draft, isLink ? '' : text)
         this.setData({ showPaste: false, pasteText: '' })
       })
       .catch((e) => {
-        wx.hideLoading()
+        this.stopProgress()
         toast(e.message)
       })
   },
 
   // 选一张或几张截图，合在一起识别成一道菜。视频里的配料和步骤常分在几个画面里，所以允许多选；
-  // 长截图会自动切成几段再识别
+  // 长截图由后端切成几段再识别
   recognizeImage() {
     chooseImages(MAX_SHOTS).then((paths) => {
       if (!paths.length) return
-      wx.showLoading({ title: '识别中，约二十秒', mask: true })
-      // 1. 拿到页面上那块用来切图的画布
-      new Promise((resolve) => {
-        wx.createSelectorQuery().select('#slicer').fields({ node: true }).exec((res) => resolve(res[0] && res[0].node))
-      })
-        // 2. 把每张图转成内嵌图片，长截图在这一步切段
-        .then((canvas) => toDataUrls(paths, canvas, MAX_PIECES))
-        .then((images) => {
-          if (!images) throw new Error('截图太长了，请分成两三张来截')
-          const total = images.reduce((sum, image) => sum + image.length, 0)
-          if (total > MAX_TOTAL_CHARS || images.some((image) => image.length > MAX_SHOT_CHARS)) {
-            throw new Error('图片太大了，请少选几张或换小一点的图')
-          }
-          // 3. 识别
-          return request({ url: '/api/recipe/recognize/images', method: 'POST', data: { images }, timeout: TIMEOUT_SLOW })
+      // 第一步（读取图片）在手机上做，做完才往下走；后面几步在后端，按通常耗时推进
+      this.startProgress(['正在读取图片', '正在上传图片', '正在识别图片上的文字', '正在整理食材和步骤'], [0, 3000, 9000])
+      // 1. 把每张图读成一段文字，和识别请求一起发给后端
+      const fs = wx.getFileSystemManager()
+      let images
+      try {
+        images = paths.map((path) => {
+          const ext = (path.split('.').pop() || '').toLowerCase()
+          const type = ['png', 'gif', 'webp'].indexOf(ext) >= 0 ? ext : 'jpeg'
+          return `data:image/${type};base64,` + fs.readFileSync(path, 'base64')
         })
+      } catch (e) {
+        this.stopProgress()
+        toast('图片读取失败，请重试')
+        return
+      }
+      const total = images.reduce((sum, image) => sum + image.length, 0)
+      if (total > MAX_TOTAL_CHARS || images.some((image) => image.length > MAX_SHOT_CHARS)) {
+        this.stopProgress()
+        toast('图片太大了，请少选几张或换小一点的图')
+        return
+      }
+      // 2. 识别
+      this.nextProgress()
+      request({ url: '/api/recipe/recognize/images', method: 'POST', data: { images }, timeout: TIMEOUT_SLOW })
         .then((draft) => {
-          wx.hideLoading()
+          this.stopProgress()
           this.applyDraft(draft)
           this.setData({ showPaste: false })
         })
         .catch((e) => {
-          wx.hideLoading()
+          this.stopProgress()
           toast(e.message)
         })
     })

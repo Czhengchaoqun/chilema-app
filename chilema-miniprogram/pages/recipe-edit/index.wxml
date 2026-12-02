@@ -88,9 +88,6 @@
   <button class="btn btn-primary" disabled="{{saving}}" data-again="0" bindtap="save">保存</button>
 </view>
 
-<!-- 切长截图用的画布，放在屏幕外面，用户看不到 -->
-<canvas type="2d" id="slicer" class="slicer" />
-
 <!-- 智能导入弹层：粘贴链接或文字，或者改用截图 -->
 <view wx:if="{{showPaste}}" class="mask" bindtap="closePaste"></view>
 <view wx:if="{{showPaste}}" class="sheet">
@@ -107,5 +104,20 @@
   <view class="sheet-actions">
     <button class="btn btn-plain" bindtap="closePaste">取消</button>
     <button class="btn btn-primary" bindtap="recognizeText">导入</button>
+  </view>
+</view>
+
+<!-- 导入、识别时的进度面板：做完的打勾，正在做的转圈，没轮到的灰着 -->
+<view wx:if="{{showProgress}}" class="progress-mask" catchtouchmove="noop">
+  <view class="progress">
+    <view class="progress-ring"></view>
+    <view class="progress-now">{{progressSteps[progressIndex]}}<text class="progress-dots"></text></view>
+    <view class="progress-list">
+      <view wx:for="{{progressSteps}}" wx:key="*this" class="progress-step {{index < progressIndex ? 'done' : (index === progressIndex ? 'doing' : '')}}">
+        <view class="progress-mark">{{index < progressIndex ? '✓' : ''}}</view>
+        <text>{{item}}</text>
+      </view>
+    </view>
+    <view class="tiny">请不要离开这个页面</view>
   </view>
 </view>

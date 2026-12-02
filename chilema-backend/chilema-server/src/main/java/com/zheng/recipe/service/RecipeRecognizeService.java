@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * @className RecipeRecognizeService
@@ -46,6 +47,9 @@ public class RecipeRecognizeService {
     private static final List<String> IMAGE_EXT = Arrays.asList("jpg", "jpeg", "png", "gif", "webp");
 
     private static final Pattern DATA_URL = Pattern.compile("data:image/(jpeg|png|gif|webp);base64,([A-Za-z0-9+/=]+)");
+
+    /** 一次识别最多交给模型多少张图。长截图会切成几段，每段算一张 */
+    private static final int MAX_PIECES = 12;
 
     /** 等大模型回答的最长时间。小程序和网关都是 70 秒超时，要留出余量 */
     private static final int LLM_TIMEOUT_MILLIS = 60000;
@@ -70,6 +74,8 @@ public class RecipeRecognizeService {
     private final RecipeTextParser recipeTextParser;
 
     private final LlmRecipeClient llmRecipeClient;
+
+    private final LongImageSlicer longImageSlicer;
 
     private volatile AnthropicClient client;
 
@@ -150,23 +156,26 @@ public class RecipeRecognizeService {
     }
 
     /**
-     * 把一张或几张图片合并识别成一道菜谱。视频类平台的配料和步骤常分散在几个画面里，所以允许一次给多张截图
+     * 把一张或几张图片合并识别成一道菜谱。视频类平台的配料和步骤常分散在几个画面里，所以允许一次给多张截图；
+     * 其中的长截图会先切成几段
      *
      * @param images 每张是一个 data:image/...;base64,... 形式的字符串
      */
-    public RecipeDraft recognizeImages(List<String> images) {
+    public RecipeDraft recognizeImages(List<String> uploaded) {
         // 1. 校验格式：必须是内嵌的 jpg / png / gif / webp 图片
-        List<Matcher> parsed = new ArrayList<>();
-        for (String image : images) {
-            Matcher matcher = DATA_URL.matcher(image == null ? "" : image);
-            if (!matcher.matches()) {
+        for (String image : uploaded) {
+            if (!DATA_URL.matcher(image == null ? "" : image).matches()) {
                 throw new BizException("只支持 jpg / png / gif / webp 图片");
             }
-            parsed.add(matcher);
         }
+
+        // 2. 长截图切成几段。只记张数和每张的大小，不记内容，识别不出来时靠它排查
+        List<String> images = longImageSlicer.slice(uploaded, MAX_PIECES);
+        log.info("识别图片, 上传 {} 张, 切段后 {} 张, 上传的各张字符数={}", uploaded.size(), images.size(),
+                uploaded.stream().map(String::length).collect(Collectors.toList()));
         String prompt = images.size() > 1 ? "这几张图片说的是同一道菜（可能是一张长截图从上到下切开的几段，相邻两段会有少量重复），请按顺序合在一起整理成一份菜谱。" : "请整理这张图片里的菜谱。";
 
-        // 2. 配了国内大模型就用它的看图模型
+        // 3. 配了国内大模型就用它的看图模型
         if (llmRecipeClient.available()) {
             RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, prompt, images, LLM_TIMEOUT_MILLIS);
             if (!StringUtils.hasText(draft.getName())) {
@@ -175,9 +184,11 @@ public class RecipeRecognizeService {
             return draft;
         }
 
-        // 3. 否则用 Claude：图片放在文字指令之前
+        // 4. 否则用 Claude：图片放在文字指令之前
         List<ContentBlockParam> blocks = new ArrayList<>();
-        for (Matcher matcher : parsed) {
+        for (String image : images) {
+            Matcher matcher = DATA_URL.matcher(image);
+            matcher.matches();
             blocks.add(ContentBlockParam.ofImage(Base64ImageSource.builder()
                     .mediaType(Base64ImageSource.MediaType.of("image/" + matcher.group(1)))
                     .data(matcher.group(2))
