@@ -1,5 +1,4 @@
 <view class="hero">
-  <view class="hero-title">今儿吃了嘛</view>
   <view class="hero-sub">看看大家的拿手菜，喜欢的加到自己的菜谱里</view>
   <view class="search">
     <!-- 搜菜还是搜人 -->
