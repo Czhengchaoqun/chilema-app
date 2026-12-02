@@ -13,7 +13,13 @@ const MAX_IMAGES = 9
 const SHARE_LINK = /https?:\/\/[^\s]*(xhslink\.|xiaohongshu\.com)/
 // 截图识别一次最多选几张、每张转成文字后最长多少，与后端的限制保持一致
 const MAX_SHOTS = 10
-const MAX_SHOT_CHARS = 2800000
+const MAX_SHOT_CHARS = 6000000
+// 智能导入的三种方式。截图哪个平台都能用，放在最前面；链接目前只支持小红书
+const IMPORT_WAYS = [
+  { way: 'shot', icon: '/images/add/camera.svg', title: '截图识别', desc: `拍照或选菜谱截图，支持长截图，一次最多 ${MAX_SHOTS} 张` },
+  { way: 'xhs', icon: '/images/add/link.svg', title: '小红书链接导入', desc: '粘贴笔记的分享链接，图片一起带过来' },
+  { way: 'text', icon: '/images/add/text.svg', title: '粘贴文字', desc: '粘贴一段菜谱文字，自动拆成食材和步骤' }
+]
 // 一次请求里所有图片合计最长多少，网关只收 12MB 以内的请求
 const MAX_TOTAL_CHARS = 9000000
 
@@ -38,7 +44,9 @@ Page({
     showMore: false,
     showPaste: false,
     pasteText: '',
-    maxShots: MAX_SHOTS,
+    importWays: IMPORT_WAYS,
+    // 导入面板现在停在哪：空串是选方式，xhs 是小红书链接，text 是粘贴文字
+    importWay: '',
     saving: false,
     // 导入、识别时的进度面板：一共哪几步、现在到第几步
     showProgress: false,
@@ -328,44 +336,46 @@ Page({
     this.setData({ showProgress: false })
   },
 
+  // 打开导入面板，先让用户选方式。不主动读剪贴板，链接和文字都由用户自己粘贴
   openPaste() {
-    this.setData({ showPaste: true })
-    // 用户多半是刚在小红书里复制了链接再过来的：输入框还空着、剪贴板里又正好是分享链接时，直接替他填上
-    wx.getClipboardData({
-      success: (res) => {
-        if (!this.data.pasteText && SHARE_LINK.test(res.data || '')) this.setData({ pasteText: res.data })
-      }
-    })
+    this.setData({ showPaste: true, importWay: '' })
   },
 
   closePaste() {
     this.setData({ showPaste: false })
   },
 
+  // 选了导入方式：截图直接去选图，另外两种进到各自的输入页
+  onImportWay(e) {
+    const way = e.currentTarget.dataset.way
+    if (way === 'shot') {
+      this.recognizeImage()
+      return
+    }
+    this.setData({ importWay: way, pasteText: '' })
+  },
+
+  backImportWay() {
+    this.setData({ importWay: '' })
+  },
+
   onPasteInput(e) {
     this.setData({ pasteText: e.detail.value })
   },
 
-  readClipboard() {
-    wx.getClipboardData({
-      success: (res) => {
-        if (res.data) {
-          this.setData({ pasteText: res.data })
-        } else {
-          toast('剪贴板是空的')
-        }
-      }
-    })
-  },
-
   recognizeText() {
     const text = this.data.pasteText.trim()
+    // 在"粘贴文字"里贴了小红书链接也按链接导入，不让用户白跑一趟
+    const isLink = SHARE_LINK.test(text)
+    if (this.data.importWay === 'xhs' && !isLink) {
+      toast(text ? '没有找到小红书的分享链接，请确认复制的是笔记的链接' : '先粘贴小红书的分享链接')
+      return
+    }
     if (!text) {
-      toast('先粘贴分享链接或一段菜谱文字')
+      toast('先粘贴一段菜谱文字')
       return
     }
     // 链接导入要打开对方页面、转存图片、读图上的字，比识别文字慢，步骤也多
-    const isLink = SHARE_LINK.test(text)
     if (isLink) {
       this.startProgress(['正在打开笔记', '正在转存图片', '正在读图片上的用量', '正在整理食材和步骤'], [2000, 3000, 7000])
     } else {
@@ -436,7 +446,8 @@ Page({
       'form.name': draft.name || '',
       'form.category': category,
       'form.ingredients': (draft.ingredients || []).map((i) => ({ name: i.name || '', amount: i.amount || '' })),
-      'form.steps': (draft.steps || []).map((text) => ({ text, imageUrl: '' })),
+      // 截图识别会把截图里每一步的照片取出来，和步骤一一对应
+      'form.steps': (draft.steps || []).map((text, i) => ({ text, imageUrl: (draft.stepImages || [])[i] || '' })),
       'form.remark': draft.remark || '',
       'form.importSource': draft.importSource || '',
       'form.sourceText': draft.sourceText || sourceText || '',

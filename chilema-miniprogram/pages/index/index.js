@@ -6,7 +6,7 @@ const ALL = '全部'
 // 添加菜谱的两种方式。mode 传给录入页，决定进去后先做什么
 const ADD_WAYS = [
   { mode: 'manual', icon: '/images/add/write.svg', title: '手动录入', desc: '填个菜名就能保存，食材和做法可以以后再补' },
-  { mode: 'import', icon: '/images/add/import.svg', title: '智能导入', desc: '粘贴小红书链接或菜谱文字，也可以选截图识别' }
+  { mode: 'import', icon: '/images/add/import.svg', title: '智能导入', desc: '选菜谱截图识别，或粘贴小红书链接、菜谱文字' }
 ]
 
 Page({

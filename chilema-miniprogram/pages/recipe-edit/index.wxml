@@ -5,7 +5,7 @@
   <image class="smart-icon" src="/images/add/import.svg" />
   <view class="smart-body">
     <view class="smart-title">智能导入</view>
-    <view class="smart-desc">粘贴小红书链接或菜谱文字，也可以选截图识别</view>
+    <view class="smart-desc">选菜谱截图识别，或粘贴小红书链接、菜谱文字</view>
   </view>
   <view class="smart-arrow">›</view>
 </view>
@@ -88,23 +88,44 @@
   <button class="btn btn-primary" disabled="{{saving}}" data-again="0" bindtap="save">保存</button>
 </view>
 
-<!-- 智能导入弹层：粘贴链接或文字，或者改用截图 -->
+<!-- 智能导入弹层：先选方式，小红书链接和粘贴文字再进到各自的输入页 -->
 <view wx:if="{{showPaste}}" class="mask" bindtap="closePaste"></view>
 <view wx:if="{{showPaste}}" class="sheet">
-  <view class="sheet-head">
-    <view class="section-title sheet-title">智能导入</view>
-    <view class="sheet-link" bindtap="readClipboard">读取剪贴板</view>
-  </view>
-  <textarea class="paste" placeholder="小红书：点“分享”再点“复制链接”，回来点右上角“读取剪贴板”。也可以直接贴一段菜谱文字，会自动拆成食材和步骤" placeholder-class="tiny" maxlength="5000" value="{{pasteText}}" bindinput="onPasteInput" fixed />
-  <view class="shot" hover-class="smart-hover" bindtap="recognizeImage">
-    <image class="shot-icon" src="/images/add/camera.svg" />
-    <view class="shot-text">下厨房、抖音等：选截图识别<text class="tiny">　最多 {{maxShots}} 张，长截图也可以</text></view>
-    <view class="smart-arrow">›</view>
-  </view>
-  <view class="sheet-actions">
-    <button class="btn btn-plain" bindtap="closePaste">取消</button>
-    <button class="btn btn-primary" bindtap="recognizeText">导入</button>
-  </view>
+  <block wx:if="{{!importWay}}">
+    <view class="section-title">智能导入</view>
+    <view wx:for="{{importWays}}" wx:key="way" class="way" hover-class="way-hover" data-way="{{item.way}}" bindtap="onImportWay">
+      <view class="way-icon"><image class="way-img" src="{{item.icon}}" /></view>
+      <view class="way-body">
+        <view class="way-title">{{item.title}}</view>
+        <view class="tiny">{{item.desc}}</view>
+      </view>
+      <view class="smart-arrow">›</view>
+    </view>
+    <view class="way-cancel" bindtap="closePaste">取消</view>
+  </block>
+
+  <block wx:elif="{{importWay === 'xhs'}}">
+    <view class="section-title">小红书链接导入</view>
+    <view class="guide">
+      <view class="guide-step"><view class="guide-no">1</view><view class="guide-text">在小红书里打开菜谱笔记，点右上角的分享按钮</view></view>
+      <view class="guide-step"><view class="guide-no">2</view><view class="guide-text">在弹出的面板里点“复制链接”</view></view>
+      <view class="guide-step"><view class="guide-no">3</view><view class="guide-text">回到这里，长按下面的输入框，选“粘贴”</view></view>
+    </view>
+    <textarea class="paste paste-link" placeholder="在这里粘贴小红书的分享链接" placeholder-class="tiny" maxlength="5000" value="{{pasteText}}" bindinput="onPasteInput" fixed />
+    <view class="sheet-actions">
+      <button class="btn btn-plain" bindtap="backImportWay">返回</button>
+      <button class="btn btn-primary" bindtap="recognizeText">导入</button>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="section-title">粘贴文字</view>
+    <textarea class="paste" placeholder="长按这里粘贴一段菜谱文字，会自动拆成菜名、食材和步骤" placeholder-class="tiny" maxlength="5000" value="{{pasteText}}" bindinput="onPasteInput" fixed />
+    <view class="sheet-actions">
+      <button class="btn btn-plain" bindtap="backImportWay">返回</button>
+      <button class="btn btn-primary" bindtap="recognizeText">导入</button>
+    </view>
+  </block>
 </view>
 
 <!-- 导入、识别时的进度面板：做完的打勾，正在做的转圈，没轮到的灰着 -->

@@ -12,20 +12,27 @@ import com.anthropic.models.messages.StructuredMessageCreateParams;
 import com.zheng.recipe.common.BizException;
 import com.zheng.recipe.config.AppProperties;
 import com.zheng.recipe.dto.RecipeDraft;
+import com.zheng.recipe.dto.RecipeImportVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -57,6 +64,11 @@ public class RecipeRecognizeService {
     /** 图文一起识别时等得短一些：它失败后还要再用文字识别一次，两次加起来不能超过上面的 70 秒 */
     private static final int NOTE_TIMEOUT_MILLIS = 40000;
 
+    private static final String PHOTO_PROMPT = "\n图片里的照片左上角有红底白字的数字，那是照片的编号。请在 JSON 里再输出两个字段："
+            + "\"coverPhoto\" 填最能代表这道菜成品的那张照片的编号，没有就填 0；"
+            + "\"stepPhotos\" 是一个数组，和 steps 一一对应，填每一步配的那张照片的编号，这一步没有配照片就填 0。"
+            + "照片属于哪一步，看它在截图里紧挨着哪一步的标题或文字。广告、评论区的照片不要用。";
+
     private static final String NOTE_PROMPT = "下面是一篇笔记的标题和正文，前面的图片是它的配图。"
             + "配图上常写着正文里没有的用量、火候和处理方法，这些也算原文，请结合图片和正文一起整理；没有文字的图片忽略。\n\n";
 
@@ -76,6 +88,8 @@ public class RecipeRecognizeService {
     private final LlmRecipeClient llmRecipeClient;
 
     private final LongImageSlicer longImageSlicer;
+
+    private final FileService fileService;
 
     private volatile AnthropicClient client;
 
@@ -131,7 +145,7 @@ public class RecipeRecognizeService {
         return recognizeText(text);
     }
 
-    public RecipeDraft recognizeImage(MultipartFile file) {
+    public RecipeImportVO recognizeImage(MultipartFile file) {
         // 1. 校验图片：非空、大小不超限、格式受支持
         if (file == null || file.isEmpty()) {
             throw new BizException("请选择图片");
@@ -161,7 +175,7 @@ public class RecipeRecognizeService {
      *
      * @param images 每张是一个 data:image/...;base64,... 形式的字符串
      */
-    public RecipeDraft recognizeImages(List<String> uploaded) {
+    public RecipeImportVO recognizeImages(List<String> uploaded) {
         // 1. 校验格式：必须是内嵌的 jpg / png / gif / webp 图片
         for (String image : uploaded) {
             if (!DATA_URL.matcher(image == null ? "" : image).matches()) {
@@ -169,33 +183,78 @@ public class RecipeRecognizeService {
             }
         }
 
-        // 2. 长截图切成几段。只记张数和每张的大小，不记内容，识别不出来时靠它排查
-        List<String> images = longImageSlicer.slice(uploaded, MAX_PIECES);
-        log.info("识别图片, 上传 {} 张, 切段后 {} 张, 上传的各张字符数={}", uploaded.size(), images.size(),
+        // 2. 长截图切成几段，并找出截图里的照片、标上编号。只记张数和每张的大小，不记内容，识别不出来时靠它排查
+        List<BufferedImage> photos = new ArrayList<>();
+        List<String> images = longImageSlicer.slice(uploaded, MAX_PIECES, photos);
+        log.info("识别图片, 上传 {} 张, 切段后 {} 张, 找到照片 {} 张, 上传的各张字符数={}", uploaded.size(), images.size(), photos.size(),
                 uploaded.stream().map(String::length).collect(Collectors.toList()));
-        String prompt = images.size() > 1 ? "这几张图片说的是同一道菜（可能是一张长截图从上到下切开的几段，相邻两段会有少量重复），请按顺序合在一起整理成一份菜谱。" : "请整理这张图片里的菜谱。";
+        String prompt = (images.size() > 1 ? "这几张图片说的是同一道菜（可能是一张长截图从上到下切开的几段，相邻两段会有少量重复），请按顺序合在一起整理成一份菜谱。" : "请整理这张图片里的菜谱。")
+                + (photos.isEmpty() ? "" : PHOTO_PROMPT);
 
-        // 3. 配了国内大模型就用它的看图模型
+        // 3. 识别：配了国内大模型就用它的看图模型，否则用 Claude（图片放在文字指令之前）
+        RecipeDraft draft;
         if (llmRecipeClient.available()) {
-            RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, prompt, images, LLM_TIMEOUT_MILLIS);
+            draft = llmRecipeClient.recognize(SYSTEM_PROMPT, prompt, images, LLM_TIMEOUT_MILLIS);
             if (!StringUtils.hasText(draft.getName())) {
                 throw new BizException("没有识别出菜谱内容，换一张图片试试");
             }
-            return draft;
+        } else {
+            List<ContentBlockParam> blocks = new ArrayList<>();
+            for (String image : images) {
+                Matcher matcher = DATA_URL.matcher(image);
+                matcher.matches();
+                blocks.add(ContentBlockParam.ofImage(Base64ImageSource.builder()
+                        .mediaType(Base64ImageSource.MediaType.of("image/" + matcher.group(1)))
+                        .data(matcher.group(2))
+                        .build()));
+            }
+            blocks.add(ContentBlockParam.ofText(prompt));
+            draft = recognize(blocks);
         }
 
-        // 4. 否则用 Claude：图片放在文字指令之前
-        List<ContentBlockParam> blocks = new ArrayList<>();
-        for (String image : images) {
-            Matcher matcher = DATA_URL.matcher(image);
-            matcher.matches();
-            blocks.add(ContentBlockParam.ofImage(Base64ImageSource.builder()
-                    .mediaType(Base64ImageSource.MediaType.of("image/" + matcher.group(1)))
-                    .data(matcher.group(2))
-                    .build()));
+        // 4. 把模型挑出的成品图和步骤图存下来。只存被挑中的，截图里的广告、评论配图不会存。
+        //    这些照片来自别的平台，按"导入的图片"保存，含有它们的菜谱不能公开
+        RecipeImportVO vo = new RecipeImportVO();
+        vo.setName(draft.getName());
+        vo.setCategory(draft.getCategory());
+        vo.setIngredients(draft.getIngredients());
+        vo.setSteps(draft.getSteps());
+        vo.setRemark(draft.getRemark());
+        Map<Integer, String> saved = new HashMap<>();
+        String cover = savePhoto(draft.getCoverPhoto(), photos, saved);
+        vo.setImages(cover.isEmpty() ? Collections.<String>emptyList() : Collections.singletonList(cover));
+        List<String> stepImages = new ArrayList<>();
+        List<String> steps = draft.getSteps() == null ? Collections.<String>emptyList() : draft.getSteps();
+        for (int i = 0; i < steps.size(); i++) {
+            Integer number = draft.getStepPhotos() != null && i < draft.getStepPhotos().size() ? draft.getStepPhotos().get(i) : null;
+            stepImages.add(savePhoto(number, photos, saved));
         }
-        blocks.add(ContentBlockParam.ofText(prompt));
-        return recognize(blocks);
+        vo.setStepImages(stepImages);
+        return vo;
+    }
+
+    /**
+     * 保存编号为 number 的照片并返回地址；编号无效或保存失败时返回空串。同一张照片只存一次
+     *
+     * @param saved 已经存过的照片：编号 -> 地址
+     */
+    private String savePhoto(Integer number, List<BufferedImage> photos, Map<Integer, String> saved) {
+        if (number == null || number < 1 || number > photos.size()) {
+            return "";
+        }
+        if (saved.containsKey(number)) {
+            return saved.get(number);
+        }
+        String url = "";
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(photos.get(number - 1), "jpg", out);
+            url = fileService.saveImage(new ByteArrayInputStream(out.toByteArray()), "jpg", true);
+        } catch (IOException | BizException e) {
+            log.warn("保存截图里的照片失败", e);
+        }
+        saved.put(number, url);
+        return url;
     }
 
     private RecipeDraft recognize(List<ContentBlockParam> userContent) {

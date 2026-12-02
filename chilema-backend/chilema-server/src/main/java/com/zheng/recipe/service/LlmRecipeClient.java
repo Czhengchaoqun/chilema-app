@@ -152,14 +152,20 @@ public class LlmRecipeClient {
         }
         draft.setIngredients(ingredients);
         List<String> steps = new ArrayList<>();
+        // 步骤对应的照片编号要和步骤一起筛，丢掉空步骤时把它的编号也丢掉，否则后面的会错位
+        List<Integer> stepPhotos = new ArrayList<>();
         if (draft.getSteps() != null) {
-            for (String step : draft.getSteps()) {
+            for (int i = 0; i < draft.getSteps().size(); i++) {
+                String step = draft.getSteps().get(i);
                 if (StringUtils.hasText(step) && steps.size() < MAX_ROWS) {
                     steps.add(limit(step, MAX_STEP));
+                    Integer photo = draft.getStepPhotos() != null && i < draft.getStepPhotos().size() ? draft.getStepPhotos().get(i) : null;
+                    stepPhotos.add(photo == null ? 0 : photo);
                 }
             }
         }
         draft.setSteps(steps);
+        draft.setStepPhotos(stepPhotos);
         return draft;
     }
 
