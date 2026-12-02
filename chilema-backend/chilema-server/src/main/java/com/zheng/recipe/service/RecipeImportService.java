@@ -26,6 +26,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -136,12 +137,53 @@ public class RecipeImportService {
             }
         }
 
-        // 5. 把标题、正文和配图整理成菜名、食材、步骤：配了大模型用大模型，否则按规则拆分。标题放在第一行，规则拆分时会把它当菜名
-        String sourceText = title + "\n" + desc;
-        RecipeDraft draft = recipeRecognizeService.recognizeNote(sourceText, modelImages);
+        // 5. 视频笔记开始转存视频。视频地址和图片一样带有效期，所以要存一份。
+        //    视频有几十兆，转存要十几秒，放到后台和下一步的整理同时进行，两件事加起来才不会超过小程序的等待时间
+        JsonNode stream = note.path("video").path("media").path("stream").path("h264").path(0);
+        String streamUrl = stream.path("masterUrl").asText("");
+        boolean hasVideo = hostAllowed(streamUrl, IMAGE_HOSTS) && "mp4".equals(stream.path("format").asText(""));
+        CompletableFuture<String> videoTransfer = null;
+        if (hasVideo) {
+            videoTransfer = CompletableFuture.supplyAsync(() -> {
+                // 5.1 限定总用时：对方给得慢的时候不能一直等下去
+                long deadline = System.currentTimeMillis() + VIDEO_BUDGET_MILLIS;
+                try {
+                    HttpURLConnection connection = open(streamUrl);
+                    if (connection.getResponseCode() != 200) {
+                        connection.disconnect();
+                        return null;
+                    }
+                    try (InputStream in = new FilterInputStream(connection.getInputStream()) {
+                        @Override
+                        public int read(byte[] buffer, int offset, int length) throws IOException {
+                            if (System.currentTimeMillis() > deadline) {
+                                throw new IOException("转存视频超时");
+                            }
+                            return super.read(buffer, offset, length);
+                        }
+                    }) {
+                        // 5.2 大小上限由保存方法把关，超了会抛异常
+                        return fileService.saveVideo(in, "mp4");
+                    }
+                } catch (IOException | RuntimeException e) {
+                    log.warn("转存视频失败, url={}", streamUrl, e);
+                    return null;
+                }
+            });
+        }
 
-        // 6. 按模型的判断把配图分到各个步骤，其余的留作成品图。只整理了文字、没有照片编号时，全部留作成品图
-        // 6.1 每一步配的图。同一张图只配给最先用到它的那一步
+        // 6. 把标题、正文和配图整理成菜名、食材、步骤。标题放在第一行，规则拆分时会把它当菜名
+        String sourceText = title + "\n" + desc;
+        // 6.1 视频笔记的做法大多只在视频里，先让看图模型把视频看一遍。给模型的是笔记原来的视频地址：
+        //     模型那边要自己下载视频，从原地址下载只要几秒，从本服务下载受带宽限制要一分多钟
+        RecipeDraft draft = hasVideo ? recipeRecognizeService.recognizeVideoNote(sourceText, streamUrl) : null;
+        // 6.2 不是视频笔记、或视频没看成时，按图文笔记整理：配了大模型用大模型，否则按规则拆分
+        if (draft == null) {
+            draft = recipeRecognizeService.recognizeNote(sourceText, modelImages);
+        }
+
+        // 7. 按模型的判断把配图分到各个步骤，其余的留作成品图。只整理了文字、没有照片编号时，全部留作成品图
+        // 7.1 每一步配的图。同一张图只配给最先用到它的那一步
         List<String> steps = draft.getSteps() == null ? new ArrayList<>() : draft.getSteps();
         List<String> stepImages = new ArrayList<>();
         Set<String> usedBySteps = new HashSet<>();
@@ -150,7 +192,7 @@ public class RecipeImportService {
             String url = number == null || number < 1 || number > modelImageUrls.size() ? "" : modelImageUrls.get(number - 1);
             stepImages.add(url.isEmpty() || !usedBySteps.add(url) ? "" : url);
         }
-        // 6.2 成品图：模型选的成品图排第一张当封面（它同时是某一步的图也保留），后面是没有分给步骤的图
+        // 7.2 成品图：模型选的成品图排第一张当封面（它同时是某一步的图也保留），后面是没有分给步骤的图
         Integer coverNumber = draft.getCoverPhoto();
         String cover = coverNumber == null || coverNumber < 1 || coverNumber > modelImageUrls.size() ? "" : modelImageUrls.get(coverNumber - 1);
         List<String> coverImages = new ArrayList<>();
@@ -162,42 +204,15 @@ public class RecipeImportService {
                 coverImages.add(image);
             }
         }
-        // 6.3 图全被分给了步骤时，留原来的第一张当封面，不让菜谱没有封面
+        // 7.3 图全被分给了步骤时，留原来的第一张当封面，不让菜谱没有封面
         if (coverImages.isEmpty() && !images.isEmpty()) {
             coverImages.add(images.get(0));
         }
 
-        // 7. 视频笔记把视频也转存过来。视频地址和图片一样带有效期，所以要存一份；转存不了不影响导入
-        String videoUrl = null;
-        JsonNode stream = note.path("video").path("media").path("stream").path("h264").path(0);
-        String streamUrl = stream.path("masterUrl").asText("");
-        if (hostAllowed(streamUrl, IMAGE_HOSTS) && "mp4".equals(stream.path("format").asText(""))) {
-            // 7.1 限定总用时：视频几十兆，对方给得慢的时候不能一直等下去
-            long deadline = System.currentTimeMillis() + VIDEO_BUDGET_MILLIS;
-            try {
-                HttpURLConnection connection = open(streamUrl);
-                if (connection.getResponseCode() == 200) {
-                    try (InputStream in = new FilterInputStream(connection.getInputStream()) {
-                        @Override
-                        public int read(byte[] buffer, int offset, int length) throws IOException {
-                            if (System.currentTimeMillis() > deadline) {
-                                throw new IOException("转存视频超时");
-                            }
-                            return super.read(buffer, offset, length);
-                        }
-                    }) {
-                        // 7.2 大小上限由保存方法把关，超了会抛异常
-                        videoUrl = fileService.saveVideo(in, "mp4");
-                    }
-                } else {
-                    connection.disconnect();
-                }
-            } catch (IOException e) {
-                log.warn("转存视频失败, url={}", streamUrl, e);
-            }
-        }
+        // 8. 等视频转存完。转存不了不影响导入，只是菜谱里没有视频
+        String videoUrl = videoTransfer == null ? null : videoTransfer.join();
 
-        // 8. 备注里注明出处
+        // 9. 备注里注明出处
         String source = "来自小红书" + (StringUtils.hasText(author) ? " @" + author : "") + " 的笔记";
         String remark = StringUtils.hasText(draft.getRemark()) ? draft.getRemark() + "\n" + source : source;
 
@@ -210,7 +225,7 @@ public class RecipeImportService {
         vo.setImages(coverImages);
         vo.setStepImages(stepImages);
         vo.setVideoUrl(videoUrl);
-        // 9. 带上来源平台和原文，保存菜谱时一起存下。表情符号是 4 字节字符，有的库表存不了，统一去掉
+        // 10. 带上来源平台和原文，保存菜谱时一起存下。表情符号是 4 字节字符，有的库表存不了，统一去掉
         vo.setImportSource(SOURCE_NAME);
         sourceText = sourceText.replaceAll("[\\x{10000}-\\x{10FFFF}]", "").trim();
         vo.setSourceText(sourceText.length() > MAX_SOURCE_TEXT ? sourceText.substring(0, MAX_SOURCE_TEXT) : sourceText);

@@ -44,6 +44,9 @@ public class LlmRecipeClient {
 
     private static final int CONNECT_TIMEOUT_MILLIS = 10000;
 
+    /** 让模型看视频时每秒看几帧 */
+    private static final double VIDEO_FPS = 0.5;
+
     /** 格式说明里步骤那一段的占位，发请求时换成上面两种写法之一 */
     private static final String STEPS_MARK = "<steps>";
 
@@ -72,26 +75,34 @@ public class LlmRecipeClient {
      * @param systemPrompt 对模型的总体要求
      * @param userText     这一次要整理的内容或说明
      * @param images       图片，每张是一个 data:image/...;base64,... 形式的字符串；只识别文字时传空列表
+     * @param videoUrl     要模型看的视频的地址，模型那边会自己去下载，所以必须是公网能直接打开的；没有视频传 null。
+     *                     模型只看画面和画面上的字幕，听不到声音
      * @param withPhotos   是否让模型同时说明成品图和每一步配的是哪张照片。照片的编号要么已经标在图片上，要么由 numberImages 给出
      * @param numberImages 是否在每张图片前面加一行"第 N 张图"。让模型按"第几张"来指明图片时用
      * @param readTimeoutMillis 最多等模型多久。调用方后面还有别的事要做时传短一些，免得整个请求超时
      * @return 整理出的草稿；内容不是菜谱时菜名为空串。调用失败时抛出 BizException
      */
-    public RecipeDraft recognize(String systemPrompt, String userText, List<String> images, boolean withPhotos, boolean numberImages, int readTimeoutMillis) {
+    public RecipeDraft recognize(String systemPrompt, String userText, List<String> images, String videoUrl, boolean withPhotos, boolean numberImages, int readTimeoutMillis) {
         AppProperties.Llm llm = appProperties.getLlm();
 
-        // 1. 组装请求。带图片时用看图模型，图片以内嵌的方式放在文字说明前面。
+        // 1. 组装请求。带图片或视频时用看图模型，图片以内嵌的方式、视频以地址的方式放在文字说明前面。
         //    需要模型按"第几张"指明图片时，每张图前面先写明它是第几张，不让模型自己数
         ObjectNode body = objectMapper.createObjectNode();
-        body.put("model", images.isEmpty() ? llm.getTextModel() : llm.getVisionModel());
+        boolean hasVideo = StringUtils.hasText(videoUrl);
+        body.put("model", images.isEmpty() && !hasVideo ? llm.getTextModel() : llm.getVisionModel());
         body.put("temperature", 0.1);
         ArrayNode messages = body.putArray("messages");
         messages.addObject().put("role", "system").put("content", systemPrompt + FORMAT_PROMPT.replace(STEPS_MARK, withPhotos ? STEPS_WITH_PHOTO : STEPS_PLAIN));
         ObjectNode user = messages.addObject().put("role", "user");
-        if (images.isEmpty()) {
+        if (images.isEmpty() && !hasVideo) {
             user.put("content", userText);
         } else {
             ArrayNode content = user.putArray("content");
+            if (hasVideo) {
+                // fps 是每秒看几帧。做菜视频节奏慢，两秒看一帧足够看清每一步和字幕，看得越密越慢、越贵
+                ObjectNode video = content.addObject().put("type", "video_url").put("fps", VIDEO_FPS);
+                video.putObject("video_url").put("url", videoUrl);
+            }
             for (int i = 0; i < images.size(); i++) {
                 if (numberImages) {
                     content.addObject().put("type", "text").put("text", "第 " + (i + 1) + " 张图：");
