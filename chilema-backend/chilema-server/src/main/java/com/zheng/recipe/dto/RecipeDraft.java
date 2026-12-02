@@ -28,4 +28,10 @@ public class RecipeDraft {
 
     @JsonPropertyDescription("小贴士等补充说明，没有则为空字符串")
     private String remark;
+
+    @JsonPropertyDescription("成品图的照片编号。图片上没有标编号、或没有成品图时为 0")
+    private Integer coverPhoto;
+
+    @JsonPropertyDescription("每一步对应的照片编号，和 steps 一一对应；这一步没有照片时为 0。图片上没有标编号时为空")
+    private List<Integer> stepPhotos;
 }
