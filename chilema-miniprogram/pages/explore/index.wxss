@@ -277,7 +277,8 @@
 .pick-switch {
   margin-top: 28rpx;
   font-size: 24rpx;
-  color: var(--text-3);
+  /* 这是一个可以点的切换，用主题色和普通说明文字区分开 */
+  color: var(--primary);
 }
 
 /* 搜人的结果：一行一个用户 */
