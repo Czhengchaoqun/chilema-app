@@ -17,6 +17,8 @@ public class AdminStatsVO {
 
     private long reviewImages;
 
+    private long pendingFeedbacks;
+
     private long publicRecipes;
 
     private long users;

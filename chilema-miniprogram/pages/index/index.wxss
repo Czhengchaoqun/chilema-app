@@ -19,6 +19,17 @@
   flex: 1;
   font-size: 28rpx;
 }
+/* 没在输入时代替输入框的那行文字 */
+.search-text {
+  min-width: 0;
+  line-height: 72rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-text.tiny {
+  font-size: 24rpx;
+}
 /* 清空按钮：看到的是一个小圆点，可点的范围向四周多出 16rpx，手指好点中 */
 .search-clear {
   flex-shrink: 0;

@@ -1,0 +1,27 @@
+<view class="card">
+  <view class="label">想说点什么</view>
+  <textarea class="content" placeholder="哪里不好用、想要什么功能、遇到了什么问题，都可以写在这里" placeholder-class="tiny" maxlength="{{maxContent}}" value="{{content}}" bindinput="onContent" />
+  <view class="tiny count">{{content.length}} / {{maxContent}}</view>
+
+  <view class="label label-gap">截图<text class="tiny">　可以不传，最多 {{maxImages}} 张</text></view>
+  <view class="photos">
+    <view wx:for="{{images}}" wx:key="*this" class="photo" data-index="{{index}}" bindtap="previewImage">
+      <image class="photo-img" src="{{item}}" mode="aspectFill" />
+      <view class="photo-del" data-index="{{index}}" catchtap="removeImage">×</view>
+    </view>
+    <view wx:if="{{images.length < maxImages}}" class="photo photo-add" bindtap="addImages">
+      <view class="photo-plus">+</view>
+      <view class="tiny">添加截图</view>
+    </view>
+  </view>
+
+  <view class="label label-gap">联系方式<text class="tiny">　可以不填</text></view>
+  <input class="contact" placeholder="微信号或手机号，方便我们回复你" placeholder-class="tiny" maxlength="50" value="{{contact}}" bindinput="onContact" />
+</view>
+
+<view class="tiny note">提交后我们会在后台看到，谢谢你帮忙把它变得更好用。</view>
+
+<view class="bottom-space"></view>
+<view class="bottom-bar">
+  <button class="btn btn-primary" disabled="{{submitting}}" bindtap="submit">提交</button>
+</view>

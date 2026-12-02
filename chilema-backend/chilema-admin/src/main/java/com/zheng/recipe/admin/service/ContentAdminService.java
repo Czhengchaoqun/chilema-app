@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zheng.recipe.admin.config.AdminProperties;
 import com.zheng.recipe.admin.dto.AdminDashboardVO;
+import com.zheng.recipe.admin.dto.AdminFeedbackVO;
 import com.zheng.recipe.admin.dto.AdminImageVO;
 import com.zheng.recipe.admin.dto.AdminMealDetailVO;
 import com.zheng.recipe.admin.dto.AdminMealVO;
@@ -14,6 +15,7 @@ import com.zheng.recipe.admin.dto.AdminUserVO;
 import com.zheng.recipe.admin.dto.PageVO;
 import com.zheng.recipe.common.BizException;
 import com.zheng.recipe.common.UploadFiles;
+import com.zheng.recipe.entity.Feedback;
 import com.zheng.recipe.entity.ImageCheck;
 import com.zheng.recipe.entity.Meal;
 import com.zheng.recipe.entity.MealMember;
@@ -22,6 +24,7 @@ import com.zheng.recipe.entity.MealRecipe;
 import com.zheng.recipe.entity.Recipe;
 import com.zheng.recipe.entity.Report;
 import com.zheng.recipe.entity.User;
+import com.zheng.recipe.mapper.FeedbackMapper;
 import com.zheng.recipe.mapper.ImageCheckMapper;
 import com.zheng.recipe.mapper.MealMapper;
 import com.zheng.recipe.mapper.MealMemberMapper;
@@ -39,6 +42,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -55,6 +59,8 @@ import static com.zheng.recipe.common.BizConstants.MEAL_STANDING;
 import static com.zheng.recipe.common.BizConstants.IMAGE_PASS;
 import static com.zheng.recipe.common.BizConstants.IMAGE_REVIEW;
 import static com.zheng.recipe.common.BizConstants.PUBLIC_YES;
+import static com.zheng.recipe.common.BizConstants.FEEDBACK_HANDLED;
+import static com.zheng.recipe.common.BizConstants.FEEDBACK_PENDING;
 import static com.zheng.recipe.common.BizConstants.REPORT_HANDLED;
 import static com.zheng.recipe.common.BizConstants.REPORT_PENDING;
 import static com.zheng.recipe.common.BizConstants.USER_BANNED;
@@ -94,6 +100,8 @@ public class ContentAdminService {
 
     private final AdminLogService adminLogService;
 
+    private final FeedbackMapper feedbackMapper;
+
     // ---------------------------------------------------------------- 仪表盘
 
     public AdminDashboardVO dashboard() {
@@ -103,6 +111,7 @@ public class ContentAdminService {
         stats.setPendingRecipes(recipeMapper.selectCount(Wrappers.<Recipe>lambdaQuery()
                 .eq(Recipe::getPublicFlag, PUBLIC_YES).eq(Recipe::getAuditStatus, AUDIT_PENDING)));
         stats.setReviewImages(imageCheckMapper.selectCount(Wrappers.<ImageCheck>lambdaQuery().eq(ImageCheck::getStatus, IMAGE_REVIEW)));
+        stats.setPendingFeedbacks(feedbackMapper.selectCount(Wrappers.<Feedback>lambdaQuery().eq(Feedback::getStatus, FEEDBACK_PENDING)));
         stats.setPublicRecipes(recipeMapper.selectCount(Wrappers.<Recipe>lambdaQuery()
                 .eq(Recipe::getPublicFlag, PUBLIC_YES).eq(Recipe::getAuditStatus, AUDIT_NORMAL)));
         stats.setUsers(userMapper.selectCount(null));
@@ -454,6 +463,50 @@ public class ContentAdminService {
         vo.setDishes(dishes);
         vo.setMembers(memberVOs);
         return vo;
+    }
+
+    // ---------------------------------------------------------------- 意见反馈
+
+    public PageVO<AdminFeedbackVO> listFeedbacks(Integer status, Integer page) {
+        // 1. 查反馈，最新的在前
+        LambdaQueryWrapper<Feedback> query = Wrappers.<Feedback>lambdaQuery().eq(status != null, Feedback::getStatus, status);
+        long total = feedbackMapper.selectCount(query);
+        List<Feedback> feedbacks = feedbackMapper.selectList(query.orderByDesc(Feedback::getId).last(limit(page)));
+        if (feedbacks.isEmpty()) {
+            return new PageVO<>(total, Collections.<AdminFeedbackVO>emptyList());
+        }
+
+        // 2. 批量查提交人
+        Map<Long, User> userMap = userMap(feedbacks.stream().map(Feedback::getUserId).collect(Collectors.toSet()));
+
+        // 3. 组装。截图存的是逗号隔开的地址，拆成列表给页面
+        List<AdminFeedbackVO> list = new ArrayList<>();
+        for (Feedback feedback : feedbacks) {
+            User user = userMap.get(feedback.getUserId());
+            AdminFeedbackVO vo = new AdminFeedbackVO();
+            vo.setId(feedback.getId());
+            vo.setUserId(feedback.getUserId());
+            vo.setUserName(user == null ? "" : user.getNickname());
+            vo.setContent(feedback.getContent());
+            vo.setContact(feedback.getContact());
+            vo.setImages(StringUtils.hasText(feedback.getImages())
+                    ? Arrays.asList(feedback.getImages().split(",")) : Collections.<String>emptyList());
+            vo.setStatus(feedback.getStatus());
+            vo.setCreateTime(feedback.getCreateTime());
+            list.add(vo);
+        }
+        return new PageVO<>(total, list);
+    }
+
+    /**
+     * 把一条反馈标为已处理：看过了、该跟进的已经跟进
+     */
+    public void handleFeedback(Long id) {
+        feedbackMapper.update(null, Wrappers.<Feedback>lambdaUpdate()
+                .eq(Feedback::getId, id)
+                .set(Feedback::getStatus, FEEDBACK_HANDLED)
+                .set(Feedback::getHandleTime, LocalDateTime.now()));
+        adminLogService.record("处理意见反馈", "反馈 ID " + id);
     }
 
     // ---------------------------------------------------------------- 小程序用户

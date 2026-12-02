@@ -7,7 +7,9 @@
       </view>
     </button>
     <view class="head-main">
-      <input class="name-input" type="nickname" maxlength="20" placeholder="点这里填写昵称" placeholder-class="name-placeholder" value="{{nickname}}" bindinput="onNicknameInput" bindblur="saveNickname" bindconfirm="saveNickname" />
+      <!-- 没在改昵称时显示成一行文字，点了才换成真正的输入框。输入框一直留在页面上的话，切换 tab 回来时光标有时会自己跳进去 -->
+      <input wx:if="{{editingName}}" class="name-input" type="nickname" focus maxlength="20" placeholder="点这里填写昵称" placeholder-class="name-placeholder" value="{{nickname}}" bindinput="onNicknameInput" bindblur="saveNickname" bindconfirm="saveNickname" />
+      <view wx:else class="name-input name-text {{nickname ? '' : 'name-placeholder'}}" bindtap="editName">{{nickname || '点这里填写昵称'}}</view>
       <view class="head-hint">点头像或昵称可以修改，朋友点菜时会看到</view>
     </view>
   </view>
@@ -44,8 +46,8 @@
     <button class="menu-item" open-type="share">
       <text>把小程序推荐给朋友</text><text class="arrow">›</text>
     </button>
-    <button class="menu-item" open-type="feedback">
+    <view class="menu-item" bindtap="goFeedback">
       <text>意见反馈</text><text class="arrow">›</text>
-    </button>
+    </view>
   </view>
 </block>

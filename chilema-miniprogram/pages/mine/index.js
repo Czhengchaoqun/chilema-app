@@ -4,6 +4,8 @@ Page({
   data: {
     user: null,
     nickname: '',
+    // 是否正在改昵称。只有这时页面上才有真正的输入框
+    editingName: false,
     stats: { recipes: 0, publicRecipes: 0, favorites: 0, meals: 0 }
   },
 
@@ -22,6 +24,10 @@ Page({
         }
       }))
       .catch(() => {})
+  },
+
+  onHide() {
+    if (this.data.editingName) this.setData({ editingName: false })
   },
 
   applyUser(user) {
@@ -46,6 +52,11 @@ Page({
       })
   },
 
+  // 点昵称：换成真正的输入框并弹出键盘
+  editName() {
+    this.setData({ editingName: true })
+  },
+
   onNicknameInput(e) {
     this.setData({ nickname: e.detail.value })
   },
@@ -53,13 +64,19 @@ Page({
   saveNickname(e) {
     // 选择微信昵称时值来自 blur 事件，手动输入时来自 input 事件，两边取到的都用上
     const nickname = ((e.detail && e.detail.value) || this.data.nickname || '').trim()
+    // 输入结束，换回一行文字。没填或没改时显示回原来的昵称
+    this.setData({ editingName: false, nickname: nickname || this.data.user.nickname })
     if (!nickname || nickname === this.data.user.nickname) return
     request({ url: '/api/user/me', method: 'PUT', data: { nickname } })
       .then((user) => {
         this.applyUser(user)
         wx.showToast({ title: '昵称已更新', icon: 'none' })
       })
-      .catch((err) => toast(err.message))
+      .catch((err) => {
+        // 没改成功（比如昵称没通过审核），显示回原来的昵称
+        this.setData({ nickname: this.data.user.nickname })
+        toast(err.message)
+      })
   },
 
   onShareAppMessage() {
@@ -84,5 +101,9 @@ Page({
 
   goCreateMeal() {
     wx.navigateTo({ url: '/pages/meal-create/index' })
+  },
+
+  goFeedback() {
+    wx.navigateTo({ url: '/pages/feedback/index' })
   }
 })

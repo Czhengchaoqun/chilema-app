@@ -25,7 +25,8 @@
     logout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
     lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3',
     plus: 'M12 5v14M5 12h14',
-    alert: 'M12 4l9 16H3zM12 10v4M12 17h.01'
+    alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+    chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5'
   };
 
   // 左侧菜单树：分组 -> 页面。perm 对应后端的权限码
@@ -38,7 +39,8 @@
       { key: 'images', perm: 'image', title: '图片审核', icon: 'image', todo: 'reviewImages' },
       { key: 'meals', perm: 'meal', title: '饭局', icon: 'table' }] },
     { title: '用户管理', icon: 'users', children: [
-      { key: 'users', perm: 'wx_user', title: '小程序用户', icon: 'users' }] },
+      { key: 'users', perm: 'wx_user', title: '小程序用户', icon: 'users' },
+      { key: 'feedbacks', perm: 'feedback', title: '意见反馈', icon: 'chat', todo: 'pendingFeedbacks' }] },
     { title: '系统管理', icon: 'settings', children: [
       { key: 'admins', perm: 'admin_user', title: '管理员', icon: 'shield' },
       { key: 'roles', perm: 'admin_role', title: '角色权限', icon: 'key' },
@@ -51,7 +53,7 @@
   var collapsed = {};
   var state = {
     page: 1,
-    filters: { reports: '0', recipes: '', images: 'REVIEW', meals: '' },
+    filters: { reports: '0', recipes: '', images: 'REVIEW', meals: '', feedbacks: '0' },
     keyword: { recipes: '', users: '', meals: '', admins: '', logs: '' }
   };
 
@@ -345,7 +347,8 @@
       todo = s; renderNav();
       var cards = [
         ['待处理举报', s.pendingReports, 'flag', 'reports', true], ['待审核菜谱', s.pendingRecipes, 'book', 'recipes', true],
-        ['待复核图片', s.reviewImages, 'image', 'images', true], ['广场菜谱', s.publicRecipes, 'book', 'recipes', false],
+        ['待复核图片', s.reviewImages, 'image', 'images', true], ['待处理反馈', s.pendingFeedbacks, 'chat', 'feedbacks', true],
+        ['广场菜谱', s.publicRecipes, 'book', 'recipes', false],
         ['小程序用户', s.users, 'users', 'users', false], ['饭局', s.meals, 'table', 'meals', false]];
       box.replaceChildren(
         h('div', { class: 'stats' }, cards.map(function (c) {
@@ -582,6 +585,26 @@
             h('button', { class: 'btn small', onclick: function () { act(api('POST', '/reports/' + r.id + '/dismiss'), '已忽略'); } }, '忽略')
           ] : null));
       }), '没有举报');
+    });
+  };
+
+  // ---------------- 意见反馈 ----------------
+  PAGES.feedbacks = function (box) {
+    var toolbar = h('div', { class: 'toolbar' }, select('feedbacks', [['0', '待处理'], ['1', '已处理'], ['', '全部']]));
+    showList(box, toolbar, api('GET', '/feedbacks' + query({ status: state.filters.feedbacks })), function (list) {
+      return table(['时间', '反馈内容', '截图', '提交人', '联系方式', '状态', '操作'], list.map(function (f) {
+        return h('tr', {},
+          h('td', { class: 'muted' }, f.createTime),
+          h('td', { class: 'feedback-content' }, f.content),
+          h('td', {}, f.images.length ? h('div', { class: 'feedback-photos' }, f.images.map(function (url) {
+            return isHttp(url) ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', title: '点开看原图' }, image(url, 'thumb big-thumb')) : null;
+          })) : h('span', { class: 'muted' }, '无')),
+          h('td', {}, f.userName, h('div', { class: 'muted small' }, 'ID ' + f.userId)),
+          h('td', {}, f.contact || h('span', { class: 'muted' }, '没留')),
+          h('td', {}, tag(f.status === 0 ? ['待处理', 'orange'] : ['已处理', ''])),
+          h('td', { class: 'actions' }, f.status === 0
+            ? h('button', { class: 'btn small ok', onclick: function () { act(api('POST', '/feedbacks/' + f.id + '/handle'), '已标为已处理'); } }, '标为已处理') : null));
+      }), '没有意见反馈');
     });
   };
 

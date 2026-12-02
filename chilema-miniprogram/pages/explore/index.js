@@ -1,11 +1,16 @@
 const { request, toast } = require('../../utils/request')
-const { decorateRecipe, currentMealType } = require('../../utils/util')
+const { decorateRecipe, currentMealType, thumbUrl } = require('../../utils/util')
 
 const ALL = '全部'
 // 与后端广场接口的每页条数保持一致，用来判断是否还有下一页
 const PAGE_SIZE = 20
 // 搜索框里停止输入这么久之后自动搜索，不用再点键盘上的"搜索"
 const SEARCH_DELAY = 500
+// 搜索框可以搜菜，也可以搜人。hint 是搜索框里没输入时的提示
+const SEARCH_TYPES = [
+  { type: 'recipe', title: '搜菜', hint: '搜菜名或食材，例如：鸡蛋' },
+  { type: 'user', title: '搜人', hint: '输入昵称，看 TA 的全部菜谱' }
+]
 
 Page({
   data: {
@@ -16,6 +21,16 @@ Page({
     // 选中的用餐时段，空串表示不限
     activeMealType: '',
     keyword: '',
+    searchTypes: SEARCH_TYPES,
+    // recipe-搜菜  user-搜人
+    searchType: 'recipe',
+    searchHint: SEARCH_TYPES[0].hint,
+    // 是否正在搜索框里输入。只有这时页面上才有真正的输入框
+    searchFocus: false,
+    // 搜人的结果，以及这份结果是用哪个昵称搜出来的（空串表示还没搜）
+    users: [],
+    userKeyword: '',
+    usersLoaded: false,
     // 列表是不是筛选或搜索的结果。结果为空时据此决定提示"没找到"还是"还没有菜谱"
     filtered: false,
     // new-最新  hot-最多人收录
@@ -43,6 +58,7 @@ Page({
 
   onHide() {
     clearTimeout(this.searchTimer)
+    if (this.data.searchFocus) this.blurSearch()
   },
 
   onPullDownRefresh() {
@@ -58,6 +74,7 @@ Page({
   },
 
   loadPage(page) {
+    if (this.data.searchType === 'user') return this.loadUsers(page)
     const { activeCategory, activeMealType, keyword, sort } = this.data
     const params = ['page=' + page, 'sort=' + sort]
     if (activeCategory !== ALL) params.push('category=' + encodeURIComponent(activeCategory))
@@ -88,6 +105,65 @@ Page({
         if (page > 1) toast(e.message)
       })
       .then(() => { if (seq === this.loadSeq) this.loading = false })
+  },
+
+  // 搜人：按昵称找在广场上公开过菜谱的用户。没输入昵称时不查，页面显示引导文字
+  loadUsers(page) {
+    const keyword = this.data.keyword.trim()
+    const seq = this.loadSeq = (this.loadSeq || 0) + 1
+    if (!keyword) {
+      this.loading = false
+      this.setData({ users: [], userKeyword: '', usersLoaded: false, hasMore: false, loadError: '' })
+      return Promise.resolve()
+    }
+    this.loading = true
+    return request({ url: `/api/user/search?keyword=${encodeURIComponent(keyword)}&page=${page}` })
+      .then((users) => {
+        if (seq !== this.loadSeq) return
+        const items = users.map((u) => ({ ...u, initial: u.nickname.slice(0, 1), avatarThumb: thumbUrl(u.avatarUrl) }))
+        this.page = page
+        this.setData({
+          users: page === 1 ? items : this.data.users.concat(items),
+          userKeyword: keyword,
+          usersLoaded: true,
+          hasMore: users.length === PAGE_SIZE,
+          loadError: ''
+        })
+      })
+      .catch((e) => {
+        if (seq !== this.loadSeq) return
+        this.setData({ userKeyword: keyword, usersLoaded: true, loadError: page === 1 ? e.message : '' })
+        if (page > 1) toast(e.message)
+      })
+      .then(() => { if (seq === this.loadSeq) this.loading = false })
+  },
+
+  // 在搜菜和搜人之间切换，已经输入的关键字留着，直接按新的方式再搜一次
+  onSearchType(e) {
+    const type = e.currentTarget.dataset.type
+    if (type === this.data.searchType) return
+    clearTimeout(this.searchTimer)
+    this.setData({
+      searchType: type,
+      searchHint: SEARCH_TYPES.filter((t) => t.type === type)[0].hint,
+      loadError: ''
+    })
+    this.reload()
+  },
+
+  // 点搜索框：换成真正的输入框并弹出键盘
+  focusSearch() {
+    this.setData({ searchFocus: true })
+  },
+
+  // 收起键盘或离开页面：换回一行文字
+  blurSearch() {
+    this.setData({ searchFocus: false })
+  },
+
+  openAuthor(e) {
+    const { id, name } = e.currentTarget.dataset
+    wx.navigateTo({ url: `/pages/author/index?id=${id}&name=${encodeURIComponent(name)}` })
   },
 
   // 边输入边搜：每敲一个字重新计时，停下来半秒后才真正去搜，不会每个字都发一次请求

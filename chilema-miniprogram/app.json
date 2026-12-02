@@ -11,7 +11,8 @@
     "pages/favorites/index",
     "pages/cook/index",
     "pages/author/index",
-    "pages/shopping-list/index"
+    "pages/shopping-list/index",
+    "pages/feedback/index"
   ],
   "window": {
     "navigationBarTitleText": "今儿吃了嘛",

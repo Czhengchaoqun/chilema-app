@@ -2,7 +2,13 @@
   <view class="hero-title">今儿吃了嘛</view>
   <view class="hero-sub">看看大家的拿手菜，喜欢的加到自己的菜谱里</view>
   <view class="search">
-    <input class="search-input" placeholder="搜菜名或食材，例如：鸡蛋" placeholder-class="search-placeholder" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" />
+    <!-- 搜菜还是搜人 -->
+    <view class="search-types">
+      <view wx:for="{{searchTypes}}" wx:key="type" class="search-type {{item.type === searchType ? 'active' : ''}}" data-type="{{item.type}}" bindtap="onSearchType">{{item.title}}</view>
+    </view>
+    <!-- 没在输入时显示成一行文字，点了才换成真正的输入框。输入框一直留在页面上的话，切换 tab 回来时光标有时会自己跳进去 -->
+    <input wx:if="{{searchFocus}}" class="search-input" focus placeholder="{{searchHint}}" placeholder-class="search-placeholder" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" bindblur="blurSearch" confirm-type="search" />
+    <view wx:else class="search-input search-text {{keyword ? '' : 'search-placeholder'}}" bindtap="focusSearch">{{keyword || searchHint}}</view>
     <view wx:if="{{keyword}}" class="search-clear" bindtap="clearKeyword">×</view>
   </view>
   <view class="quick">
@@ -21,6 +27,37 @@
   </view>
 </view>
 
+<!-- 搜人：按昵称找在广场上公开过菜谱的用户，点进去看 TA 的全部菜谱 -->
+<block wx:if="{{searchType === 'user'}}">
+  <view wx:if="{{!userKeyword}}" class="empty">
+    <view class="empty-title">找一找会做菜的人</view>
+    <view>在上面输入昵称，可以找到 TA 公开的全部菜谱。</view>
+  </view>
+  <view wx:elif="{{loadError}}" class="error-box">
+    <view>{{loadError}}</view>
+    <button class="btn btn-ghost" bindtap="reload">重试</button>
+  </view>
+  <view wx:elif="{{usersLoaded && !users.length}}" class="empty">
+    <view class="empty-title">没有找到这位用户</view>
+    <view>只能搜到在广场上公开过菜谱的人，换个昵称试试。</view>
+  </view>
+  <view wx:else class="users">
+    <view wx:for="{{users}}" wx:key="id" class="user" hover-class="user-hover" data-id="{{item.id}}" data-name="{{item.nickname}}" bindtap="openAuthor">
+      <view class="avatar user-avatar">
+        <image wx:if="{{item.avatarUrl}}" class="user-avatar-img" src="{{item.avatarThumb}}" mode="aspectFill" lazy-load />
+        <text wx:else>{{item.initial}}</text>
+      </view>
+      <view class="user-body">
+        <view class="user-name">{{item.nickname}}</view>
+        <view class="tiny">公开了 {{item.recipeCount}} 道菜</view>
+      </view>
+      <view class="user-arrow">›</view>
+    </view>
+    <view wx:if="{{users.length && !hasMore}}" class="end tiny">没有更多了</view>
+  </view>
+</block>
+
+<block wx:else>
 <scroll-view class="chips" scroll-x enable-flex>
   <view wx:for="{{categories}}" wx:key="*this" class="chip {{item === activeCategory ? 'active' : ''}}" data-name="{{item}}" bindtap="onCategory">{{item}}</view>
 </scroll-view>
@@ -79,6 +116,7 @@
 </view>
 
 <view wx:if="{{list.length && !hasMore}}" class="end tiny">没有更多了</view>
+</block>
 
 <!-- 今天吃啥 -->
 <view wx:if="{{pick}}" class="pick-mask" bindtap="closePick">

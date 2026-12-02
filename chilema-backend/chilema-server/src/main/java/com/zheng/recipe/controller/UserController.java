@@ -1,6 +1,7 @@
 package com.zheng.recipe.controller;
 
 import com.zheng.recipe.common.Result;
+import com.zheng.recipe.dto.AuthorVO;
 import com.zheng.recipe.dto.UserUpdateRequest;
 import com.zheng.recipe.dto.UserVO;
 import com.zheng.recipe.service.UserService;
@@ -10,7 +11,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * @className UserController
@@ -33,5 +37,12 @@ public class UserController {
     @PutMapping("/me")
     public Result<UserVO> update(@Validated @RequestBody UserUpdateRequest request) {
         return Result.ok(userService.update(request));
+    }
+
+    /** 广场上按昵称搜用户：只返回在广场有公开菜谱的人，按页返回 */
+    @GetMapping("/search")
+    public Result<List<AuthorVO>> search(@RequestParam String keyword,
+                                         @RequestParam(defaultValue = "1") Integer page) {
+        return Result.ok(userService.searchAuthors(keyword, page));
     }
 }
