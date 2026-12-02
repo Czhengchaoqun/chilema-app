@@ -20,7 +20,8 @@ Page({
           recipes: recipes.length,
           publicRecipes: recipes.filter((r) => r.publicFlag && r.auditStatus === 0).length,
           favorites: favorites.length,
-          meals: meals.length
+          // 自己的常用菜单不算：饭局页把它放在顶部的固定入口里，不在列表中，算上的话数字会比列表多一条
+          meals: meals.filter((m) => !(m.standing && m.owner)).length
         }
       }))
       .catch(() => {})
