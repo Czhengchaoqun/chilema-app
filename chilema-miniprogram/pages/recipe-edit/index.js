@@ -1,4 +1,5 @@
 const { request, upload, chooseImage, chooseImages, toast, TIMEOUT_SLOW } = require('../../utils/request')
+const { toDataUrls } = require('../../utils/slice-image')
 
 // 新菜谱写到一半退出时自动存到本地，下次进来可以接着写
 const DRAFT_KEY = 'recipe_draft'
@@ -11,9 +12,12 @@ const MEAL_TYPES = ['早餐', '午餐', '晚餐']
 const MAX_IMAGES = 9
 // 粘贴的内容里带有小红书的分享链接时，走"链接导入"；否则当作一段菜谱文字来识别
 const SHARE_LINK = /https?:\/\/[^\s]*(xhslink\.|xiaohongshu\.com)/
-// 截图识别一次最多选几张、每张转成文字后最长多少，与后端的限制保持一致
+// 截图识别一次最多选几张；长截图会切成几段，所有图加起来最多多少段、每段转成文字后最长多少，与后端的限制保持一致
 const MAX_SHOTS = 4
+const MAX_PIECES = 9
 const MAX_SHOT_CHARS = 2800000
+// 一次请求里所有图片合计最长多少，网关只收 12MB 以内的请求
+const MAX_TOTAL_CHARS = 9000000
 
 function emptyForm() {
   return { id: null, name: '', images: [], category: '', mealTypes: [], ingredients: [], steps: [], remark: '', publicFlag: false, importSource: '', sourceText: '' }
@@ -344,30 +348,27 @@ Page({
       })
   },
 
-  // 选一张或几张截图，合在一起识别成一道菜。视频里的配料和步骤常分在几个画面里，所以允许多选
+  // 选一张或几张截图，合在一起识别成一道菜。视频里的配料和步骤常分在几个画面里，所以允许多选；
+  // 长截图会自动切成几段再识别
   recognizeImage() {
     chooseImages(MAX_SHOTS).then((paths) => {
       if (!paths.length) return
-      // 1. 把每张图读成一段文字，和识别请求一起发给后端
-      const fs = wx.getFileSystemManager()
-      let images
-      try {
-        images = paths.map((path) => {
-          const ext = (path.split('.').pop() || '').toLowerCase()
-          const type = ['png', 'gif', 'webp'].indexOf(ext) >= 0 ? ext : 'jpeg'
-          return `data:image/${type};base64,` + fs.readFileSync(path, 'base64')
+      wx.showLoading({ title: '识别中，约二十秒', mask: true })
+      // 1. 拿到页面上那块用来切图的画布
+      new Promise((resolve) => {
+        wx.createSelectorQuery().select('#slicer').fields({ node: true }).exec((res) => resolve(res[0] && res[0].node))
+      })
+        // 2. 把每张图转成内嵌图片，长截图在这一步切段
+        .then((canvas) => toDataUrls(paths, canvas, MAX_PIECES))
+        .then((images) => {
+          if (!images) throw new Error('截图太长了，请分成两三张来截')
+          const total = images.reduce((sum, image) => sum + image.length, 0)
+          if (total > MAX_TOTAL_CHARS || images.some((image) => image.length > MAX_SHOT_CHARS)) {
+            throw new Error('图片太大了，请少选几张或换小一点的图')
+          }
+          // 3. 识别
+          return request({ url: '/api/recipe/recognize/images', method: 'POST', data: { images }, timeout: TIMEOUT_SLOW })
         })
-      } catch (e) {
-        toast('图片读取失败，请重试')
-        return
-      }
-      if (images.some((image) => image.length > MAX_SHOT_CHARS)) {
-        toast('图片太大了，请选择 2MB 以内的图片')
-        return
-      }
-      // 2. 识别
-      wx.showLoading({ title: '识别中，约十几秒', mask: true })
-      request({ url: '/api/recipe/recognize/images', method: 'POST', data: { images }, timeout: TIMEOUT_SLOW })
         .then((draft) => {
           wx.hideLoading()
           this.applyDraft(draft)

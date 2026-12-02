@@ -272,3 +272,12 @@
   flex: 1;
   min-width: 0;
 }
+
+/* 切长截图用的画布：移到屏幕外，不占位置 */
+.slicer {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 10px;
+  height: 10px;
+}
