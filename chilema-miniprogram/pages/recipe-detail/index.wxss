@@ -170,15 +170,7 @@
   font-size: 26rpx;
 }
 
-/* 导入的菜谱：提醒换成自己的照片、原文、版权说明 */
-.own-photo {
-  margin-top: 20rpx;
-  padding: 16rpx 20rpx;
-  border-radius: 12rpx;
-  background: #FFF6DB;
-  color: #C98A00;
-  font-size: 24rpx;
-}
+/* 导入的菜谱：原文、版权说明 */
 .source-text {
   display: block;
   margin-top: 16rpx;

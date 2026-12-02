@@ -39,7 +39,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FileService {
 
-    /** 从其他平台转存来的图片，文件名带这个前缀。这类图片不是用户自己拍的，含有它的菜谱不能公开到广场 */
+    /** 从其他平台转存来的图片，文件名带这个前缀，用来和用户自己上传的图片区分开 */
     private static final String IMPORTED_PREFIX = "imp_";
 
     private static final Set<String> ALLOWED_EXT = new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "webp"));
@@ -166,13 +166,6 @@ public class FileService {
         // 3. 提交内容安全检测（异步出结果，违规的图片会在回调时被删除）
         contentSecurityService.submitImageCheck(UserContext.currentUserId(), url, day + "/" + fileName);
         return url;
-    }
-
-    /**
-     * 一个图片地址、或存着多个图片地址的 JSON 里，是否有从其他平台转存来的图片
-     */
-    public static boolean hasImported(String urls) {
-        return urls != null && urls.contains("/" + IMPORTED_PREFIX);
     }
 
     /**

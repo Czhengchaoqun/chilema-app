@@ -253,7 +253,7 @@ public class RecipeRecognizeService {
         }
 
         // 5. 把成品图和步骤图存下来。只存用到的，截图里的广告、评论配图不会存。
-        //    这些照片来自别的平台，按"导入的图片"保存，含有它们的菜谱不能公开
+        //    这些照片来自别的平台，按"导入的图片"保存
         RecipeImportVO vo = new RecipeImportVO();
         vo.setName(draft.getName());
         vo.setCategory(draft.getCategory());

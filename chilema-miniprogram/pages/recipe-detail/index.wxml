@@ -52,7 +52,6 @@
     <view wx:if="{{recipe.mine && recipe.publicFlag && recipe.auditStatus === 2 && recipe.auditRemark}}" class="down-reason">下架原因：{{recipe.auditRemark}}。修改后重新保存，会再次提交审核。</view>
     <view wx:if="{{recipe.sourceAuthor}}" class="tiny source">改编自 {{recipe.sourceAuthor}} 的菜谱</view>
     <view wx:if="{{recipe.remark}}" class="remark muted">{{recipe.remark}}</view>
-    <view wx:if="{{recipe.mine && recipe.importedImage}}" class="own-photo">图片是从{{recipe.importSource || '其他平台'}}导入的。做过之后换成自己拍的照片，这道菜就能公开到广场了。</view>
   </view>
 
   <view wx:if="{{recipe.videoUrl}}" class="card">

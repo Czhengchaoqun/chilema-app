@@ -79,8 +79,6 @@ public class RecipeService {
     /** 广场排序方式：最多人收录。其余取值一律按最新排序 */
     private static final String SORT_HOT = "hot";
 
-    private static final String IMPORTED_IMAGE_TIP = "成品图或步骤图里有从其他平台导入的图片，换成自己拍的照片后才能公开";
-
     private static final String BATCH_PUBLISH = "publish";
     private static final String BATCH_UNPUBLISH = "unpublish";
     private static final String BATCH_DELETE = "delete";
@@ -203,20 +201,16 @@ public class RecipeService {
         if (wantPublic) {
             // 4.1 被限制的用户不能公开
             assertCanPublish(userId);
-            // 4.2 成品图、步骤图里还有从其他平台导入的图片时不能公开：那是别人的图，自己留着看可以，不能再往外传播
-            if (FileService.hasImported(recipe.getImages()) || FileService.hasImported(recipe.getSteps())) {
-                throw new BizException(IMPORTED_IMAGE_TIP);
-            }
-            // 4.3 需要人工审核的进入待审核状态
+            // 4.2 需要人工审核的进入待审核状态
             auditStatus = auditStatusWhenPublish(auditStatus, checkResult);
-            // 4.4 视频没有机器审核，只能人工看：带视频的菜谱刚公开、或公开着的时候换了视频，都要管理员通过后才进广场。
+            // 4.3 视频没有机器审核，只能人工看：带视频的菜谱刚公开、或公开着的时候换了视频，都要管理员通过后才进广场。
             //     已经公开且视频没换的不用重新审核，否则作者每改一个字都要等一次
             String videoUrl = recipe.getVideoUrl() == null ? "" : recipe.getVideoUrl();
             if (!videoUrl.isEmpty() && (!wasPublic || !videoUrl.equals(oldVideoUrl))) {
                 auditStatus = AUDIT_PENDING;
             }
         }
-        // 4.5 取消公开时保留原审核状态，这样被下架过的菜谱再次公开时仍需审核
+        // 4.4 取消公开时保留原审核状态，这样被下架过的菜谱再次公开时仍需审核
         recipe.setPublicFlag(wantPublic ? PUBLIC_YES : PUBLIC_NO);
         recipe.setAuditStatus(auditStatus);
 
@@ -271,22 +265,17 @@ public class RecipeService {
                     countPublished(result, auditStatus);
                     continue;
                 }
-                // 4.2 成品图、步骤图里还有从其他平台导入的图片的不公开，单独告诉用户
-                if (FileService.hasImported(recipe.getImages()) || FileService.hasImported(recipe.getSteps())) {
-                    result.getImportedNames().add(recipe.getName());
-                    continue;
-                }
-                // 4.3 食材和步骤存的是 JSON，里面就是用户写的文字，直接整段送检
+                // 4.2 食材和步骤存的是 JSON，里面就是用户写的文字，直接整段送检
                 String text = recipe.getName() + "\n" + recipe.getIngredients() + "\n" + recipe.getSteps()
                         + "\n" + (recipe.getRemark() == null ? "" : recipe.getRemark());
                 ContentSecurityService.TextResult checkResult = contentSecurityService.checkText(userId, text);
                 if (checkResult == ContentSecurityService.TextResult.RISKY) {
-                    // 4.4 违规的这一道不公开，其余继续处理，最后一起告诉用户
+                    // 4.3 违规的这一道不公开，其余继续处理，最后一起告诉用户
                     result.getFailedNames().add(recipe.getName());
                     continue;
                 }
                 auditStatus = auditStatusWhenPublish(auditStatus, checkResult);
-                // 4.5 带视频的要管理员看过视频才进广场
+                // 4.4 带视频的要管理员看过视频才进广场
                 if (StringUtils.hasText(recipe.getVideoUrl())) {
                     auditStatus = AUDIT_PENDING;
                 }
@@ -670,7 +659,6 @@ public class RecipeService {
         vo.setSourceRecipeId(recipe.getSourceRecipeId());
         vo.setSourceAuthor(recipe.getSourceAuthor());
         vo.setImportSource(recipe.getImportSource());
-        vo.setImportedImage(FileService.hasImported(recipe.getImages()) || FileService.hasImported(recipe.getSteps()));
         vo.setMealTypes(StringUtils.hasText(recipe.getMealTypes())
                 ? Arrays.stream(recipe.getMealTypes().split(",")).filter(StringUtils::hasText).collect(Collectors.toList())
                 : Collections.<String>emptyList());
