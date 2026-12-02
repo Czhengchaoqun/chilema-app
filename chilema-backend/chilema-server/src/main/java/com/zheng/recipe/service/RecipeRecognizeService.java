@@ -66,6 +66,9 @@ public class RecipeRecognizeService {
     /** 图文一起识别时等得短一些：它失败后还要再用文字识别一次，两次加起来不能超过上面的 70 秒 */
     private static final int NOTE_TIMEOUT_MILLIS = 40000;
 
+    /** 等模型看视频的最长时间。实测两分多钟的视频要十几秒；它失败后还要再按图文识别一次，所以比上面的还要短 */
+    private static final int VIDEO_NOTE_TIMEOUT_MILLIS = 30000;
+
     private static final String PHOTO_PROMPT = "\n图片里的照片左上角有红底白字的数字，那是照片的编号。"
             + "长截图已经按步骤切开：一张图里带编号的照片，和这张图里它前后的文字属于同一步，照片上自带的说明文字不算这一步的文字。"
             + "steps 里每一步的 photo 填这一步的照片编号，同一张照片只配给一步；coverPhoto 填成品图的编号，可以和某一步的照片是同一张。"
@@ -76,6 +79,12 @@ public class RecipeRecognizeService {
             + "每张配图前面写了它是第几张，这就是它的编号。steps 里每一步的 photo 填拍的是这一步、或图上的字说的是这一步的那张配图的编号，"
             + "同一张图只配给一步；找不到对应的图就填 0，不要硬配，也不要为了配图多写一步没有文字的步骤。"
             + "几张照片拼在一起的图、只拍了备好的食材的图不要配给步骤。coverPhoto 填最能代表成品的那张配图的编号。\n\n";
+
+    private static final String VIDEO_NOTE_PROMPT = "下面是一篇视频笔记的标题和正文，前面的视频是它的内容。"
+            + "这类笔记的食材、用量和做法大多只出现在视频的画面和字幕里，正文里往往没有，这些也算原文，请看完视频后结合正文一起整理。\n"
+            + "字幕是自动识别出来的，常有错别字和听错的词，按做菜的常识理解它的意思，不要把看不懂的字幕原样抄进来。"
+            + "食材的用量只写视频里说了或画面上看得出来的，不要在用量和步骤后面加括号解释你是怎么判断的。"
+            + "菜名用这道菜本身的名字，不要用笔记的标题。\n\n";
 
     /** 步骤怎么划分：一般情况由模型按顺序拆 */
     private static final String STEP_RULE = "- 步骤按顺序拆分，每步一条，不要带\"1.\"\"第一步\"这类序号。\n";
@@ -113,7 +122,7 @@ public class RecipeRecognizeService {
             RecipeDraft draft = null;
             try {
                 draft = llmRecipeClient.recognize(SYSTEM_PROMPT, "请整理下面这段菜谱文字：\n\n" + text,
-                        Collections.<String>emptyList(), false, false, LLM_TIMEOUT_MILLIS);
+                        Collections.<String>emptyList(), null, false, false, LLM_TIMEOUT_MILLIS);
             } catch (BizException e) {
                 log.warn("大模型识别文字失败，改用规则拆分");
             }
@@ -148,7 +157,7 @@ public class RecipeRecognizeService {
         // 1. 有配图且配了国内大模型时，图文一起整理。失败或没整理出菜名时不报错，退到第 2 步只整理文字
         if (!images.isEmpty() && llmRecipeClient.available()) {
             try {
-                RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, NOTE_PROMPT + text, images, true, true, NOTE_TIMEOUT_MILLIS);
+                RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, NOTE_PROMPT + text, images, null, true, true, NOTE_TIMEOUT_MILLIS);
                 if (StringUtils.hasText(draft.getName())) {
                     return draft;
                 }
@@ -158,6 +167,26 @@ public class RecipeRecognizeService {
         }
         // 2. 只整理文字
         return recognizeText(text);
+    }
+
+    /**
+     * 整理一篇视频笔记：让看图模型把视频看一遍，从画面和字幕里整理出食材和步骤
+     *
+     * @param text     笔记的标题和正文
+     * @param videoUrl 视频的地址，必须是公网能直接打开的
+     * @return 草稿；没配国内大模型、模型没看成、或没整理出菜名时返回 null，调用方改用别的办法
+     */
+    public RecipeDraft recognizeVideoNote(String text, String videoUrl) {
+        if (!llmRecipeClient.available()) {
+            return null;
+        }
+        try {
+            RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, VIDEO_NOTE_PROMPT + text, Collections.<String>emptyList(), videoUrl, false, false, VIDEO_NOTE_TIMEOUT_MILLIS);
+            return StringUtils.hasText(draft.getName()) ? draft : null;
+        } catch (BizException e) {
+            log.warn("大模型看视频识别失败，改为只识别图文");
+            return null;
+        }
     }
 
     public RecipeImportVO recognizeImage(MultipartFile file) {
@@ -211,7 +240,7 @@ public class RecipeRecognizeService {
         if (llmRecipeClient.available()) {
             // 有照片时换一条划分步骤的规则：照原文的分法，每一步才能和它的照片对上
             String systemPrompt = photos.isEmpty() ? SYSTEM_PROMPT : SYSTEM_PROMPT.replace(STEP_RULE, STEP_RULE_WITH_PHOTO);
-            draft = llmRecipeClient.recognize(systemPrompt, prompt, images, !photos.isEmpty(), false, LLM_TIMEOUT_MILLIS);
+            draft = llmRecipeClient.recognize(systemPrompt, prompt, images, null, !photos.isEmpty(), false, LLM_TIMEOUT_MILLIS);
             if (!StringUtils.hasText(draft.getName())) {
                 throw new BizException("没有识别出菜谱内容，换一张图片试试");
             }
