@@ -12,6 +12,7 @@ import org.springframework.util.StringUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -62,6 +63,9 @@ public class RecipeImportService {
     /** 交给看图模型读的配图：单张和合计的大小上限。太大的不给模型看，只转存 */
     private static final int MAX_MODEL_IMAGE_BYTES = 2 * 1024 * 1024;
     private static final int MAX_MODEL_TOTAL_BYTES = 6 * 1024 * 1024;
+
+    /** 转存视频最多花这么久，超过就不要视频了：整个导入要在小程序的等待时间内返回，前面读页面、转存图片、整理文字已经用掉一部分 */
+    private static final int VIDEO_BUDGET_MILLIS = 30000;
 
     private static final String SOURCE_NAME = "小红书";
 
@@ -163,7 +167,37 @@ public class RecipeImportService {
             coverImages.add(images.get(0));
         }
 
-        // 7. 备注里注明出处
+        // 7. 视频笔记把视频也转存过来。视频地址和图片一样带有效期，所以要存一份；转存不了不影响导入
+        String videoUrl = null;
+        JsonNode stream = note.path("video").path("media").path("stream").path("h264").path(0);
+        String streamUrl = stream.path("masterUrl").asText("");
+        if (hostAllowed(streamUrl, IMAGE_HOSTS) && "mp4".equals(stream.path("format").asText(""))) {
+            // 7.1 限定总用时：视频几十兆，对方给得慢的时候不能一直等下去
+            long deadline = System.currentTimeMillis() + VIDEO_BUDGET_MILLIS;
+            try {
+                HttpURLConnection connection = open(streamUrl);
+                if (connection.getResponseCode() == 200) {
+                    try (InputStream in = new FilterInputStream(connection.getInputStream()) {
+                        @Override
+                        public int read(byte[] buffer, int offset, int length) throws IOException {
+                            if (System.currentTimeMillis() > deadline) {
+                                throw new IOException("转存视频超时");
+                            }
+                            return super.read(buffer, offset, length);
+                        }
+                    }) {
+                        // 7.2 大小上限由保存方法把关，超了会抛异常
+                        videoUrl = fileService.saveVideo(in, "mp4");
+                    }
+                } else {
+                    connection.disconnect();
+                }
+            } catch (IOException e) {
+                log.warn("转存视频失败, url={}", streamUrl, e);
+            }
+        }
+
+        // 8. 备注里注明出处
         String source = "来自小红书" + (StringUtils.hasText(author) ? " @" + author : "") + " 的笔记";
         String remark = StringUtils.hasText(draft.getRemark()) ? draft.getRemark() + "\n" + source : source;
 
@@ -175,7 +209,8 @@ public class RecipeImportService {
         vo.setRemark(remark.length() > 500 ? remark.substring(remark.length() - 500) : remark);
         vo.setImages(coverImages);
         vo.setStepImages(stepImages);
-        // 8. 带上来源平台和原文，保存菜谱时一起存下。表情符号是 4 字节字符，有的库表存不了，统一去掉
+        vo.setVideoUrl(videoUrl);
+        // 9. 带上来源平台和原文，保存菜谱时一起存下。表情符号是 4 字节字符，有的库表存不了，统一去掉
         vo.setImportSource(SOURCE_NAME);
         sourceText = sourceText.replaceAll("[\\x{10000}-\\x{10FFFF}]", "").trim();
         vo.setSourceText(sourceText.length() > MAX_SOURCE_TEXT ? sourceText.substring(0, MAX_SOURCE_TEXT) : sourceText);
