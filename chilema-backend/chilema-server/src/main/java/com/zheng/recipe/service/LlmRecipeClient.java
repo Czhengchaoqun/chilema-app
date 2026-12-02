@@ -72,14 +72,16 @@ public class LlmRecipeClient {
      * @param systemPrompt 对模型的总体要求
      * @param userText     这一次要整理的内容或说明
      * @param images       图片，每张是一个 data:image/...;base64,... 形式的字符串；只识别文字时传空列表
-     * @param withPhotos   图片里的照片是否标了编号。标了的话让模型同时说明成品图和每一步配的是哪张
+     * @param withPhotos   是否让模型同时说明成品图和每一步配的是哪张照片。照片的编号要么已经标在图片上，要么由 numberImages 给出
+     * @param numberImages 是否在每张图片前面加一行"第 N 张图"。让模型按"第几张"来指明图片时用
      * @param readTimeoutMillis 最多等模型多久。调用方后面还有别的事要做时传短一些，免得整个请求超时
      * @return 整理出的草稿；内容不是菜谱时菜名为空串。调用失败时抛出 BizException
      */
-    public RecipeDraft recognize(String systemPrompt, String userText, List<String> images, boolean withPhotos, int readTimeoutMillis) {
+    public RecipeDraft recognize(String systemPrompt, String userText, List<String> images, boolean withPhotos, boolean numberImages, int readTimeoutMillis) {
         AppProperties.Llm llm = appProperties.getLlm();
 
-        // 1. 组装请求。带图片时用看图模型，图片以内嵌的方式放在文字说明前面
+        // 1. 组装请求。带图片时用看图模型，图片以内嵌的方式放在文字说明前面。
+        //    需要模型按"第几张"指明图片时，每张图前面先写明它是第几张，不让模型自己数
         ObjectNode body = objectMapper.createObjectNode();
         body.put("model", images.isEmpty() ? llm.getTextModel() : llm.getVisionModel());
         body.put("temperature", 0.1);
@@ -90,8 +92,11 @@ public class LlmRecipeClient {
             user.put("content", userText);
         } else {
             ArrayNode content = user.putArray("content");
-            for (String image : images) {
-                content.addObject().put("type", "image_url").putObject("image_url").put("url", image);
+            for (int i = 0; i < images.size(); i++) {
+                if (numberImages) {
+                    content.addObject().put("type", "text").put("text", "第 " + (i + 1) + " 张图：");
+                }
+                content.addObject().put("type", "image_url").putObject("image_url").put("url", images.get(i));
             }
             content.addObject().put("type", "text").put("text", userText);
         }

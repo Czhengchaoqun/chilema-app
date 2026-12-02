@@ -26,4 +26,9 @@ public class FileController {
     public Result<String> upload(@RequestParam("file") MultipartFile file) {
         return Result.ok(fileService.uploadImage(file));
     }
+
+    @PostMapping("/upload/video")
+    public Result<String> uploadVideo(@RequestParam("file") MultipartFile file) {
+        return Result.ok(fileService.uploadVideo(file));
+    }
 }

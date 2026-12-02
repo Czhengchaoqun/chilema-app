@@ -30,6 +30,9 @@ public class AdminRecipeVO {
     /** 成品图的 JSON 原文（地址数组），第一张就是封面 */
     private String images;
 
+    /** 做菜视频的地址，没有视频时为空 */
+    private String videoUrl;
+
     private String remark;
 
     private Long authorId;

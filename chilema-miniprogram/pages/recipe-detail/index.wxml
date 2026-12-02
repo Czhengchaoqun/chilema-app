@@ -55,6 +55,11 @@
     <view wx:if="{{recipe.mine && recipe.importedImage}}" class="own-photo">图片是从{{recipe.importSource || '其他平台'}}导入的。做过之后换成自己拍的照片，这道菜就能公开到广场了。</view>
   </view>
 
+  <view wx:if="{{recipe.videoUrl}}" class="card">
+    <view class="section-title">视频</view>
+    <video class="video" src="{{recipe.videoUrl}}" poster="{{recipe.coverUrl}}" object-fit="contain" show-mute-btn />
+  </view>
+
   <view wx:if="{{recipe.ingredients.length}}" class="card">
     <view class="section-title">食材</view>
     <view wx:for="{{recipe.ingredients}}" wx:key="index" class="ingredient">

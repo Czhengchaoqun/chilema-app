@@ -44,6 +44,17 @@ public class FileService {
 
     private static final Set<String> ALLOWED_EXT = new HashSet<>(Arrays.asList("jpg", "jpeg", "png", "gif", "webp"));
 
+    /** 做菜视频的文件名带这个前缀，保存菜谱时靠它确认填进来的确实是传到本服务的视频 */
+    private static final String VIDEO_PREFIX = "vid_";
+
+    private static final Set<String> VIDEO_EXT = new HashSet<>(Arrays.asList("mp4", "mov", "m4v"));
+
+    /** 单张图片的大小上限。整个上传请求的上限为了视频放宽了，图片仍按原来的 10MB 限制 */
+    private static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
+
+    /** 单个视频的大小上限，与配置里的上传请求上限、网关的请求体上限保持一致 */
+    private static final long MAX_VIDEO_BYTES = 50L * 1024 * 1024;
+
     private final AppProperties appProperties;
 
     private final ContentSecurityService contentSecurityService;
@@ -55,6 +66,9 @@ public class FileService {
         // 1. 校验：非空、且扩展名在图片白名单内（文件名由服务端重新生成，不使用用户传入的名字，防止路径穿越）
         if (file == null || file.isEmpty()) {
             throw new BizException("请选择图片");
+        }
+        if (file.getSize() > MAX_IMAGE_BYTES) {
+            throw new BizException("图片太大了，请压缩后再上传");
         }
         String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
         ext = ext == null ? "" : ext.toLowerCase(Locale.ROOT);
@@ -69,6 +83,56 @@ public class FileService {
             log.error("读取上传的图片失败", e);
             throw new BizException("图片上传失败，请重试");
         }
+    }
+
+    /**
+     * 保存用户上传的做菜视频，返回访问地址。视频不送微信的内容安全检测（那个接口不支持视频），
+     * 带视频的菜谱公开时由管理员在后台人工审核
+     */
+    public String uploadVideo(MultipartFile file) {
+        // 1. 校验：非空、大小不超限、扩展名在视频白名单内
+        if (file == null || file.isEmpty()) {
+            throw new BizException("请选择视频");
+        }
+        if (file.getSize() > MAX_VIDEO_BYTES) {
+            throw new BizException("视频太大了，请控制在 50MB 以内");
+        }
+        String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
+        ext = ext == null ? "" : ext.toLowerCase(Locale.ROOT);
+        if (!VIDEO_EXT.contains(ext)) {
+            throw new BizException("只支持 mp4 / mov 视频");
+        }
+
+        // 2. 按日期分目录保存，文件名由服务端生成，不使用用户传入的名字，防止路径穿越
+        String day = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        String fileName = VIDEO_PREFIX + UUID.randomUUID().toString().replace("-", "") + "." + ext;
+        Path target = Paths.get(appProperties.getUpload().getDir()).toAbsolutePath().normalize()
+                .resolve(day).resolve(fileName);
+        try (InputStream in = file.getInputStream()) {
+            Files.createDirectories(target.getParent());
+            Files.copy(in, target);
+        } catch (IOException e) {
+            log.error("保存视频失败, target={}", target, e);
+            throw new BizException("视频上传失败，请重试");
+        }
+
+        // 3. 拼出访问地址，对应 WebConfig 中的 /files/** 映射
+        String baseUrl = appProperties.getUpload().getBaseUrl();
+        if (baseUrl.endsWith("/")) {
+            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+        }
+        return baseUrl + "/files/" + day + "/" + fileName;
+    }
+
+    /**
+     * 一个地址是不是通过视频上传接口传到本服务的视频
+     */
+    public static boolean isUploadedVideo(String url) {
+        if (url == null || !url.contains("/files/") || !url.contains("/" + VIDEO_PREFIX)) {
+            return false;
+        }
+        String ext = StringUtils.getFilenameExtension(url);
+        return ext != null && VIDEO_EXT.contains(ext.toLowerCase(Locale.ROOT));
     }
 
     /**

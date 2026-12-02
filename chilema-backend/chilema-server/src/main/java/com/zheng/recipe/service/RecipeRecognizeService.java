@@ -72,7 +72,10 @@ public class RecipeRecognizeService {
             + "广告、评论区的照片不要用。";
 
     private static final String NOTE_PROMPT = "下面是一篇笔记的标题和正文，前面的图片是它的配图。"
-            + "配图上常写着正文里没有的用量、火候和处理方法，这些也算原文，请结合图片和正文一起整理；没有文字的图片忽略。\n\n";
+            + "配图上常写着正文里没有的用量、火候和处理方法，这些也算原文，请结合图片和正文一起整理。\n"
+            + "每张配图前面写了它是第几张，这就是它的编号。steps 里每一步的 photo 填拍的是这一步、或图上的字说的是这一步的那张配图的编号，"
+            + "同一张图只配给一步；找不到对应的图就填 0，不要硬配，也不要为了配图多写一步没有文字的步骤。"
+            + "几张照片拼在一起的图、只拍了备好的食材的图不要配给步骤。coverPhoto 填最能代表成品的那张配图的编号。\n\n";
 
     /** 步骤怎么划分：一般情况由模型按顺序拆 */
     private static final String STEP_RULE = "- 步骤按顺序拆分，每步一条，不要带\"1.\"\"第一步\"这类序号。\n";
@@ -110,7 +113,7 @@ public class RecipeRecognizeService {
             RecipeDraft draft = null;
             try {
                 draft = llmRecipeClient.recognize(SYSTEM_PROMPT, "请整理下面这段菜谱文字：\n\n" + text,
-                        Collections.<String>emptyList(), false, LLM_TIMEOUT_MILLIS);
+                        Collections.<String>emptyList(), false, false, LLM_TIMEOUT_MILLIS);
             } catch (BizException e) {
                 log.warn("大模型识别文字失败，改用规则拆分");
             }
@@ -139,12 +142,13 @@ public class RecipeRecognizeService {
      *
      * @param text   笔记的标题和正文
      * @param images 笔记的配图，每张是一个 data:image/...;base64,... 形式的字符串，可以为空
+     * @return 草稿。图文一起整理成功时，coverPhoto 和 stepPhotos 里的编号指的是 images 里的第几张（从 1 开始）；只整理了文字时没有编号
      */
     public RecipeDraft recognizeNote(String text, List<String> images) {
         // 1. 有配图且配了国内大模型时，图文一起整理。失败或没整理出菜名时不报错，退到第 2 步只整理文字
         if (!images.isEmpty() && llmRecipeClient.available()) {
             try {
-                RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, NOTE_PROMPT + text, images, false, NOTE_TIMEOUT_MILLIS);
+                RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, NOTE_PROMPT + text, images, true, true, NOTE_TIMEOUT_MILLIS);
                 if (StringUtils.hasText(draft.getName())) {
                     return draft;
                 }
@@ -207,7 +211,7 @@ public class RecipeRecognizeService {
         if (llmRecipeClient.available()) {
             // 有照片时换一条划分步骤的规则：照原文的分法，每一步才能和它的照片对上
             String systemPrompt = photos.isEmpty() ? SYSTEM_PROMPT : SYSTEM_PROMPT.replace(STEP_RULE, STEP_RULE_WITH_PHOTO);
-            draft = llmRecipeClient.recognize(systemPrompt, prompt, images, !photos.isEmpty(), LLM_TIMEOUT_MILLIS);
+            draft = llmRecipeClient.recognize(systemPrompt, prompt, images, !photos.isEmpty(), false, LLM_TIMEOUT_MILLIS);
             if (!StringUtils.hasText(draft.getName())) {
                 throw new BizException("没有识别出菜谱内容，换一张图片试试");
             }

@@ -70,6 +70,9 @@ public class Recipe {
     /** 导入或识别时的原文。整理成食材、步骤的过程可能有遗漏，留着原文供用户核对 */
     private String sourceText;
 
+    /** 做菜视频的地址，一道菜最多一个。没有视频时为空 */
+    private String videoUrl;
+
     @TableLogic
     private Integer deleted;
 

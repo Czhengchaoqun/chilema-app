@@ -115,6 +115,7 @@ td.actions .btn { margin: 0 6px 6px 0; }
 .recipe-detail h3:first-child { margin-top: 0; }
 .recipe-detail .photos { display: flex; flex-wrap: wrap; gap: 10px; }
 .recipe-detail .photo { width: 112px; height: 112px; object-fit: cover; border-radius: 10px; background: var(--bg); display: block; }
+.recipe-detail .video { display: block; max-width: 100%; max-height: 420px; border-radius: 10px; background: #000; }
 .recipe-detail .kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 16px; margin: 0; }
 .recipe-detail .kv dt { color: var(--text-2); }
 .recipe-detail .kv dd { margin: 0; word-break: break-word; }
