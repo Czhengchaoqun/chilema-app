@@ -18,7 +18,7 @@
       <scroll-view class="slide" scroll-y>
         <view class="step-label">第 {{index + 1}} 步 / 共 {{recipe.steps.length}} 步</view>
         <view class="step-text">{{item.text}}</view>
-        <image wx:if="{{item.imageUrl}}" class="step-image" src="{{item.imageUrl}}" mode="widthFix" data-url="{{item.imageUrl}}" bindtap="preview" />
+        <image wx:for="{{item.images}}" wx:for-item="image" wx:for-index="imageIndex" wx:key="*this" class="step-image" src="{{image}}" mode="widthFix" data-step="{{index}}" data-index="{{imageIndex}}" bindtap="previewStep" />
       </scroll-view>
     </swiper-item>
   </swiper>

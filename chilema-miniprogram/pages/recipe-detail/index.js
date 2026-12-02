@@ -64,6 +64,13 @@ Page({
     wx.previewImage({ urls: images.indexOf(url) >= 0 ? images : [url], current: url })
   },
 
+  // 点步骤图看大图，可以左右滑着看这一步的全部图片
+  previewStep(e) {
+    const { step, index } = e.currentTarget.dataset
+    const images = this.data.recipe.steps[step].images
+    wx.previewImage({ urls: images, current: images[index] })
+  },
+
   // 把别人的菜谱复制一份到自己名下，然后直接进入副本的详情，可以继续编辑
   onFork() {
     if (this.data.forking) return

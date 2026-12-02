@@ -78,7 +78,7 @@ public class RecipeVO {
     /** 导入或识别时的原文。只在详情里、且是自己的菜谱时返回 */
     private String sourceText;
 
-    /** 成品图里是否还有从其他平台导入的图片。有的话不能公开到广场 */
+    /** 成品图、步骤图里是否还有从其他平台导入的图片。有的话不能公开到广场 */
     private boolean importedImage;
 
     /** 是否是当前用户自己的菜谱，决定小程序是否展示编辑入口 */

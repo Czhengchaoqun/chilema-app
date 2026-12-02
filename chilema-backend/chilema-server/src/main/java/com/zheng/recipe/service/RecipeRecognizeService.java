@@ -30,9 +30,11 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -64,20 +66,29 @@ public class RecipeRecognizeService {
     /** 图文一起识别时等得短一些：它失败后还要再用文字识别一次，两次加起来不能超过上面的 70 秒 */
     private static final int NOTE_TIMEOUT_MILLIS = 40000;
 
-    private static final String PHOTO_PROMPT = "\n图片里的照片左上角有红底白字的数字，那是照片的编号。请在 JSON 里再输出两个字段："
-            + "\"coverPhoto\" 填最能代表这道菜成品的那张照片的编号，没有就填 0；"
-            + "\"stepPhotos\" 是一个数组，和 steps 一一对应，填每一步配的那张照片的编号，这一步没有配照片就填 0。"
-            + "照片属于哪一步，看它在截图里紧挨着哪一步的标题或文字。广告、评论区的照片不要用。";
+    private static final String PHOTO_PROMPT = "\n图片里的照片左上角有红底白字的数字，那是照片的编号。"
+            + "长截图已经按步骤切开：一张图里带编号的照片，和这张图里它前后的文字属于同一步，照片上自带的说明文字不算这一步的文字。"
+            + "steps 里每一步的 photo 填这一步的照片编号，同一张照片只配给一步；coverPhoto 填成品图的编号，可以和某一步的照片是同一张。"
+            + "广告、评论区的照片不要用。";
 
     private static final String NOTE_PROMPT = "下面是一篇笔记的标题和正文，前面的图片是它的配图。"
             + "配图上常写着正文里没有的用量、火候和处理方法，这些也算原文，请结合图片和正文一起整理；没有文字的图片忽略。\n\n";
+
+    /** 步骤怎么划分：一般情况由模型按顺序拆 */
+    private static final String STEP_RULE = "- 步骤按顺序拆分，每步一条，不要带\"1.\"\"第一步\"这类序号。\n";
+
+    /** 步骤怎么划分：截图里有照片时照原文的分法，这样每一步和它的照片才能对上 */
+    private static final String STEP_RULE_WITH_PHOTO = "- 步骤的划分：如果原文自己已经分好了步骤（有\"步骤1\"\"步骤2\"\"第一步\"这样的标题），严格照原文的分法，原文有几步 steps 就有几条，"
+            + "每条的内容是这一步标题下面的全部文字，不要带\"步骤1\"这个标题本身；一步里面的文字如果还列了 1、2、3 几个小点，这些小点仍然属于这一步，"
+            + "保留它们的序号、每个小点一行，不要把小点拆成单独的步骤；原文某一步只有照片没有文字时，这一步的文字留空。"
+            + "只有原文没有分步骤时，才由你按顺序拆分，每步一条，不带序号。\n";
 
     private static final String SYSTEM_PROMPT = "你是菜谱小程序的录入助手。用户会给你一段从别处复制的菜谱文字，或一张菜谱截图/照片。"
             + "请把其中的菜谱整理成结构化数据，供用户在表单里确认后保存。\n"
             + "要求：\n"
             + "- 忠于原文，不要编造原文没有的食材、用量或步骤；原文没写用量就留空字符串。\n"
             + "- 去掉广告、点赞关注、作者寒暄等与做菜无关的内容。\n"
-            + "- 步骤按顺序拆分，每步一条，不要带\"1.\"\"第一步\"这类序号。\n"
+            + STEP_RULE
             + "- 如果内容里有多道菜，只整理第一道。\n"
             + "- 如果内容根本不是菜谱，name 返回空字符串，其余字段返回空。";
 
@@ -99,7 +110,7 @@ public class RecipeRecognizeService {
             RecipeDraft draft = null;
             try {
                 draft = llmRecipeClient.recognize(SYSTEM_PROMPT, "请整理下面这段菜谱文字：\n\n" + text,
-                        Collections.<String>emptyList(), LLM_TIMEOUT_MILLIS);
+                        Collections.<String>emptyList(), false, LLM_TIMEOUT_MILLIS);
             } catch (BizException e) {
                 log.warn("大模型识别文字失败，改用规则拆分");
             }
@@ -133,7 +144,7 @@ public class RecipeRecognizeService {
         // 1. 有配图且配了国内大模型时，图文一起整理。失败或没整理出菜名时不报错，退到第 2 步只整理文字
         if (!images.isEmpty() && llmRecipeClient.available()) {
             try {
-                RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, NOTE_PROMPT + text, images, NOTE_TIMEOUT_MILLIS);
+                RecipeDraft draft = llmRecipeClient.recognize(SYSTEM_PROMPT, NOTE_PROMPT + text, images, false, NOTE_TIMEOUT_MILLIS);
                 if (StringUtils.hasText(draft.getName())) {
                     return draft;
                 }
@@ -194,7 +205,9 @@ public class RecipeRecognizeService {
         // 3. 识别：配了国内大模型就用它的看图模型，否则用 Claude（图片放在文字指令之前）
         RecipeDraft draft;
         if (llmRecipeClient.available()) {
-            draft = llmRecipeClient.recognize(SYSTEM_PROMPT, prompt, images, LLM_TIMEOUT_MILLIS);
+            // 有照片时换一条划分步骤的规则：照原文的分法，每一步才能和它的照片对上
+            String systemPrompt = photos.isEmpty() ? SYSTEM_PROMPT : SYSTEM_PROMPT.replace(STEP_RULE, STEP_RULE_WITH_PHOTO);
+            draft = llmRecipeClient.recognize(systemPrompt, prompt, images, !photos.isEmpty(), LLM_TIMEOUT_MILLIS);
             if (!StringUtils.hasText(draft.getName())) {
                 throw new BizException("没有识别出菜谱内容，换一张图片试试");
             }
@@ -212,22 +225,46 @@ public class RecipeRecognizeService {
             draft = recognize(blocks);
         }
 
-        // 4. 把模型挑出的成品图和步骤图存下来。只存被挑中的，截图里的广告、评论配图不会存。
+        // 4. 补上被模型省掉的"只有照片的步骤"。照片是从上到下编号的：一张照片没被任何一步用到，
+        //    但排在它后面的照片被用到了，说明它是夹在步骤中间的一步（比如第一步只拍了备好的食材，没有文字），
+        //    按顺序补成一步。排在所有已用照片之后的不补，那些是广告、评论区的图；成品图不重复补
+        List<String> steps = new ArrayList<>(draft.getSteps() == null ? Collections.<String>emptyList() : draft.getSteps());
+        List<Integer> stepPhotos = new ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            Integer number = draft.getStepPhotos() != null && i < draft.getStepPhotos().size() ? draft.getStepPhotos().get(i) : null;
+            stepPhotos.add(number == null || number < 1 || number > photos.size() ? 0 : number);
+        }
+        int lastUsed = stepPhotos.stream().mapToInt(Integer::intValue).max().orElse(0);
+        for (int number = 1; number < lastUsed; number++) {
+            if (stepPhotos.contains(number) || Integer.valueOf(number).equals(draft.getCoverPhoto())) {
+                continue;
+            }
+            // 插在第一个用了更靠后照片的步骤前面
+            int position = 0;
+            while (stepPhotos.get(position) < number) {
+                position++;
+            }
+            steps.add(position, "");
+            stepPhotos.add(position, number);
+        }
+
+        // 5. 把成品图和步骤图存下来。只存用到的，截图里的广告、评论配图不会存。
         //    这些照片来自别的平台，按"导入的图片"保存，含有它们的菜谱不能公开
         RecipeImportVO vo = new RecipeImportVO();
         vo.setName(draft.getName());
         vo.setCategory(draft.getCategory());
         vo.setIngredients(draft.getIngredients());
-        vo.setSteps(draft.getSteps());
+        vo.setSteps(steps);
         vo.setRemark(draft.getRemark());
         Map<Integer, String> saved = new HashMap<>();
         String cover = savePhoto(draft.getCoverPhoto(), photos, saved);
         vo.setImages(cover.isEmpty() ? Collections.<String>emptyList() : Collections.singletonList(cover));
         List<String> stepImages = new ArrayList<>();
-        List<String> steps = draft.getSteps() == null ? Collections.<String>emptyList() : draft.getSteps();
+        // 同一张照片只配给最先用到它的那一步，模型偶尔会把一张图重复配给相邻的两步
+        Set<Integer> usedBySteps = new HashSet<>();
         for (int i = 0; i < steps.size(); i++) {
-            Integer number = draft.getStepPhotos() != null && i < draft.getStepPhotos().size() ? draft.getStepPhotos().get(i) : null;
-            stepImages.add(savePhoto(number, photos, saved));
+            int number = stepPhotos.get(i);
+            stepImages.add(number == 0 || !usedBySteps.add(number) ? "" : savePhoto(number, photos, saved));
         }
         vo.setStepImages(stepImages);
         return vo;

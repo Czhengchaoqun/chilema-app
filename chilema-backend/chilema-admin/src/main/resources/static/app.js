@@ -536,7 +536,7 @@
       ingredients.length ? h('dl', { class: 'kv' }, ingredients.map(function (i) { return [h('dt', {}, i.name), h('dd', {}, i.amount || '未写用量')]; }))
         : h('div', { class: 'muted' }, '没有填写食材'),
       h('h3', {}, '做法（' + steps.length + ' 步）'),
-      steps.length ? h('ol', { class: 'steps' }, steps.map(function (s) { return h('li', {}, s.text || '（这一步没有文字）', photo(s.imageUrl)); }))
+      steps.length ? h('ol', { class: 'steps' }, steps.map(function (s) { return h('li', {}, s.text || '（这一步没有文字）', (s.images || (s.imageUrl ? [s.imageUrl] : [])).map(photo)); }))
         : h('div', { class: 'muted' }, '没有填写做法'),
       h('h3', {}, '备注'),
       h('div', { class: r.remark ? 'pre' : 'muted' }, r.remark || '没有备注'));
