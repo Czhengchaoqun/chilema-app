@@ -53,7 +53,6 @@
     <view>公开到广场</view>
     <view class="tiny">打开后所有人都能看到这道菜，也可以复制到自己的菜谱里</view>
     <view wx:if="{{form.videoUrl}}" class="tiny import-tip">带视频的菜谱公开后要等审核通过，才会出现在广场</view>
-    <view wx:if="{{form.importSource}}" class="tiny import-tip">从{{form.importSource}}导入的图片（包括步骤图）不能公开，换成自己拍的照片后才可以</view>
   </view>
   <switch checked="{{form.publicFlag}}" color="#F26B3A" bindchange="onPublic" />
 </view>

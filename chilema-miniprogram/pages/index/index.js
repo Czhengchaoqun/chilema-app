@@ -219,9 +219,8 @@ Page({
 
   showBatchResult(action, result) {
     const failed = result.failedNames || []
-    const imported = result.importedNames || []
     // 全部顺利时一句话提示就够；有待审核或没公开成的，用弹窗说清楚，避免用户以为都公开了
-    if (!failed.length && !imported.length && !result.pendingCount) {
+    if (!failed.length && !result.pendingCount) {
       const text = { publish: '已公开', unpublish: '已取消公开', delete: '已删除' }[action]
       wx.showToast({ title: `${text} ${result.successCount} 道菜`, icon: 'none' })
       return
@@ -229,7 +228,6 @@ Page({
     const lines = []
     if (result.successCount) lines.push(`${result.successCount} 道已公开到广场。`)
     if (result.pendingCount) lines.push(`${result.pendingCount} 道需要审核，通过后会出现在广场。`)
-    if (imported.length) lines.push(`${imported.length} 道的成品图是从其他平台导入的，换成自己拍的照片后才能公开：${imported.join('、')}。`)
     if (failed.length) lines.push(`${failed.length} 道内容未通过检测，没有公开：${failed.join('、')}。`)
     wx.showModal({ title: '处理结果', content: lines.join('\n'), showCancel: false, confirmText: '知道了' })
   }

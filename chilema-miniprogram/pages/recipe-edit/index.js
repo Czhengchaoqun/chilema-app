@@ -543,6 +543,8 @@ Page({
       'form.steps': (draft.steps || []).map((text, i) => ({ text, images: (draft.stepImages || [])[i] ? [draft.stepImages[i]] : [] })),
       'form.remark': draft.remark || '',
       'form.importSource': draft.importSource || '',
+      // 智能导入的菜默认公开到广场，不想公开的保存前自己关掉
+      'form.publicFlag': true,
       'form.sourceText': draft.sourceText || sourceText || '',
       showMore: true
     })
