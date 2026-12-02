@@ -116,7 +116,14 @@ public class RecipeImportService {
                 break;
             }
             int modelCount = modelImages.size();
-            String saved = copyImage(image.path("url").asText(""), modelImages, modelBytes);
+            // 页面给每张图配了一张不带平台标志的小预览图，去标志时拿它做参照
+            String previewUrl = "";
+            for (JsonNode info : image.path("infoList")) {
+                if ("H5_PRV".equals(info.path("imageScene").asText(""))) {
+                    previewUrl = info.path("url").asText("");
+                }
+            }
+            String saved = copyImage(image.path("url").asText(""), previewUrl, modelImages, modelBytes);
             if (saved != null) {
                 images.add(saved);
                 if (modelImages.size() > modelCount) {
@@ -250,10 +257,11 @@ public class RecipeImportService {
     /**
      * 下载一张笔记图片并存到本服务，返回新的地址；下载不了时返回 null
      *
+     * @param previewUrl  这张图不带平台标志的小预览图地址，去标志时做参照；没有时传空串
      * @param modelImages 交给看图模型的图片，下载成功且大小没超限时把这张加进去
      * @param modelBytes  已经加进 modelImages 的图片合计多少字节，只有一个元素，用数组是为了能在这里累加
      */
-    private String copyImage(String url, List<String> modelImages, int[] modelBytes) {
+    private String copyImage(String url, String previewUrl, List<String> modelImages, int[] modelBytes) {
         if (!hostAllowed(url, IMAGE_HOSTS)) {
             return null;
         }
@@ -269,8 +277,24 @@ public class RecipeImportService {
             try (InputStream in = connection.getInputStream()) {
                 data = readLimited(in, MAX_IMAGE_BYTES);
             }
-            // 去掉图片正中间的平台标志。图上没有标志或处理不了时返回 null，继续用原图
-            byte[] cleaned = xhsWatermarkRemover.remove(data);
+            // 去掉图片正中间的平台标志。图上没有标志或处理不了时返回 null，继续用原图。
+            // 小预览图下载不了不影响导入，只是标志盖住的地方补得粗一些
+            byte[] preview = null;
+            if (hostAllowed(previewUrl, IMAGE_HOSTS)) {
+                try {
+                    HttpURLConnection previewConnection = open(previewUrl);
+                    if (previewConnection.getResponseCode() == 200) {
+                        try (InputStream in = previewConnection.getInputStream()) {
+                            preview = readLimited(in, MAX_IMAGE_BYTES);
+                        }
+                    } else {
+                        previewConnection.disconnect();
+                    }
+                } catch (IOException | BizException e) {
+                    log.warn("下载预览图失败, url={}", previewUrl, e);
+                }
+            }
+            byte[] cleaned = xhsWatermarkRemover.remove(data, preview);
             if (cleaned != null) {
                 data = cleaned;
                 ext = "jpg";
