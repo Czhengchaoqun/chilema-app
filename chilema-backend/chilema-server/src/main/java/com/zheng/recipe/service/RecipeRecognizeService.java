@@ -164,7 +164,7 @@ public class RecipeRecognizeService {
             }
             parsed.add(matcher);
         }
-        String prompt = images.size() > 1 ? "这几张图片说的是同一道菜，请合在一起整理成一份菜谱。" : "请整理这张图片里的菜谱。";
+        String prompt = images.size() > 1 ? "这几张图片说的是同一道菜（可能是一张长截图从上到下切开的几段，相邻两段会有少量重复），请按顺序合在一起整理成一份菜谱。" : "请整理这张图片里的菜谱。";
 
         // 2. 配了国内大模型就用它的看图模型
         if (llmRecipeClient.available()) {

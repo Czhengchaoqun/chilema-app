@@ -88,6 +88,9 @@
   <button class="btn btn-primary" disabled="{{saving}}" data-again="0" bindtap="save">保存</button>
 </view>
 
+<!-- 切长截图用的画布，放在屏幕外面，用户看不到 -->
+<canvas type="2d" id="slicer" class="slicer" />
+
 <!-- 智能导入弹层：粘贴链接或文字，或者改用截图 -->
 <view wx:if="{{showPaste}}" class="mask" bindtap="closePaste"></view>
 <view wx:if="{{showPaste}}" class="sheet">
@@ -98,7 +101,7 @@
   <textarea class="paste" placeholder="小红书：点“分享”再点“复制链接”，回来点右上角“读取剪贴板”。也可以直接贴一段菜谱文字，会自动拆成食材和步骤" placeholder-class="tiny" maxlength="5000" value="{{pasteText}}" bindinput="onPasteInput" fixed />
   <view class="shot" hover-class="smart-hover" bindtap="recognizeImage">
     <image class="shot-icon" src="/images/add/camera.svg" />
-    <view class="shot-text">没有链接？拍照或选截图识别<text class="tiny">　最多 {{maxShots}} 张，会合成一道菜</text></view>
+    <view class="shot-text">下厨房、抖音等：选截图识别<text class="tiny">　最多 {{maxShots}} 张，长截图也可以</text></view>
     <view class="smart-arrow">›</view>
   </view>
   <view class="sheet-actions">
