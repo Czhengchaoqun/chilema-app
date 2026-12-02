@@ -131,6 +131,6 @@
       <button class="btn btn-plain" bindtap="drawPick">换一个</button>
       <button class="btn btn-primary" bindtap="openPick">看做法</button>
     </view>
-    <view wx:if="{{pickCanByMeal}}" class="pick-switch" bindtap="togglePickByMeal">{{pickByMeal ? '不限早午晚餐，从全部菜里抽' : '只抽适合' + pickMeal + '的'}}</view>
+    <view wx:if="{{pickCanByMeal}}" class="pick-switch" bindtap="togglePickByMeal">{{pickByMeal ? '改为从全部菜里抽' : '改为只抽适合' + pickMeal + '的'}} ›</view>
   </view>
 </view>

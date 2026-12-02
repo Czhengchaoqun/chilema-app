@@ -242,11 +242,18 @@ Page({
   },
 
   drawPick() {
-    const pool = this.data.pickByMeal ? this.pickPoolByMeal : this.pickPool
-    // 只有一道菜时没得换，说明一下，免得以为按钮坏了
+    let pool = this.data.pickByMeal ? this.pickPoolByMeal : this.pickPool
     if (pool.length === 1 && this.data.pick && this.data.pick.id === pool[0].id) {
-      toast(this.data.pickByMeal ? `适合${this.data.pickMeal}的只有这一道` : '只有这一道可以抽')
-      return
+      // 适合这一餐的只有这一道，但全部菜里还有别的：自动改成从全部菜里抽，不让"换一个"卡住
+      if (this.data.pickByMeal && this.pickPool.length > 1) {
+        toast(`适合${this.data.pickMeal}的只有这一道，已改为从全部菜里抽`)
+        this.setData({ pickByMeal: false })
+        pool = this.pickPool
+      } else {
+        // 真的只有一道菜时没得换，说明一下，免得以为按钮坏了
+        toast('只有这一道可以抽')
+        return
+      }
     }
     // 多于一道时保证"换一个"不会抽到同一道
     let next = pool[Math.floor(Math.random() * pool.length)]
