@@ -30,6 +30,33 @@
 .search-placeholder {
   color: var(--text-3);
 }
+/* 没在输入时代替输入框的那行文字 */
+.search-text {
+  min-width: 0;
+  line-height: 80rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 搜菜 / 搜人 的切换，放在搜索框最左边 */
+.search-types {
+  flex-shrink: 0;
+  display: flex;
+  margin: 0 20rpx 0 -16rpx;
+  padding: 6rpx;
+  border-radius: 999rpx;
+  background: var(--bg);
+}
+.search-type {
+  padding: 4rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  color: var(--text-2);
+}
+.search-type.active {
+  background: var(--primary);
+  color: #fff;
+}
 /* 清空按钮：看到的是一个小圆点，可点的范围向四周多出 16rpx，手指好点中 */
 .search-clear {
   flex-shrink: 0;
@@ -251,4 +278,45 @@
   margin-top: 28rpx;
   font-size: 24rpx;
   color: var(--text-3);
+}
+
+/* 搜人的结果：一行一个用户 */
+.users {
+  padding: 4rpx 24rpx 0;
+}
+.user {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  margin-top: 20rpx;
+  padding: 24rpx;
+  background: #fff;
+  border-radius: 24rpx;
+}
+.user-hover {
+  background: #FAF7F3;
+}
+.user-avatar {
+  width: 96rpx;
+  height: 96rpx;
+  font-size: 40rpx;
+}
+.user-avatar-img {
+  width: 100%;
+  height: 100%;
+}
+.user-body {
+  flex: 1;
+  min-width: 0;
+}
+.user-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-arrow {
+  color: var(--text-3);
+  font-size: 40rpx;
 }

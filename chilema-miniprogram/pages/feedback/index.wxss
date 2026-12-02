@@ -1,0 +1,83 @@
+.label {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.label-gap {
+  margin-top: 36rpx;
+}
+.label .tiny {
+  font-weight: 400;
+}
+.content {
+  width: 100%;
+  height: 280rpx;
+  margin-top: 16rpx;
+  padding: 20rpx;
+  box-sizing: border-box;
+  border-radius: 16rpx;
+  background: var(--bg);
+  font-size: 28rpx;
+  line-height: 1.6;
+}
+.count {
+  margin-top: 8rpx;
+  text-align: right;
+}
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+.photo {
+  position: relative;
+  /* 两个间距共 32rpx，多留 2rpx 的余量，避免小数取整后三张挤不进一行 */
+  width: calc((100% - 34rpx) / 3);
+  height: 204rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+}
+.photo-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.photo-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  border: 2rpx dashed #D9D2CA;
+  box-sizing: border-box;
+}
+.photo-plus {
+  font-size: 48rpx;
+  line-height: 1;
+  color: var(--text-3);
+}
+/* 删除按钮贴在右上角，做得大一些，手指好点中 */
+.photo-del {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 48rpx;
+  text-align: center;
+  color: #fff;
+  font-size: 32rpx;
+  background: rgba(43, 38, 34, .55);
+  border-radius: 0 0 0 16rpx;
+}
+.contact {
+  height: 88rpx;
+  margin-top: 16rpx;
+  padding: 0 20rpx;
+  border-radius: 16rpx;
+  background: var(--bg);
+  font-size: 28rpx;
+}
+.note {
+  padding: 8rpx 40rpx 0;
+}

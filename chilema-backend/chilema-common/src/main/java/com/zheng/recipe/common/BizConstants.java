@@ -34,6 +34,10 @@ public final class BizConstants {
     public static final int REPORT_PENDING = 0;
     public static final int REPORT_HANDLED = 1;
 
+    /** 意见反馈状态：待处理 / 已处理 */
+    public static final int FEEDBACK_PENDING = 0;
+    public static final int FEEDBACK_HANDLED = 1;
+
     /** 图片检测状态：检测中 / 通过 / 待人工复核 / 违规已删除 / 管理员删除 */
     public static final String IMAGE_PENDING = "PENDING";
     public static final String IMAGE_PASS = "PASS";

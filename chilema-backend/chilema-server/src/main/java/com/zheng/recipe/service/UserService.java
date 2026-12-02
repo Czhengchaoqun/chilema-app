@@ -7,11 +7,14 @@ import com.zheng.recipe.common.BizException;
 import com.zheng.recipe.common.Result;
 import com.zheng.recipe.common.UserContext;
 import com.zheng.recipe.config.AppProperties;
+import com.zheng.recipe.dto.AuthorVO;
 import com.zheng.recipe.dto.LoginRequest;
 import com.zheng.recipe.dto.LoginVO;
 import com.zheng.recipe.dto.UserUpdateRequest;
 import com.zheng.recipe.dto.UserVO;
+import com.zheng.recipe.entity.Recipe;
 import com.zheng.recipe.entity.User;
+import com.zheng.recipe.mapper.RecipeMapper;
 import com.zheng.recipe.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,8 +24,16 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
+
+import static com.zheng.recipe.common.BizConstants.AUDIT_NORMAL;
+import static com.zheng.recipe.common.BizConstants.PUBLIC_YES;
 
 /**
  * @className UserService
@@ -38,7 +49,16 @@ public class UserService {
     private static final String WX_SESSION_URL =
             "https://api.weixin.qq.com/sns/jscode2session?appid={appid}&secret={secret}&js_code={code}&grant_type=authorization_code";
 
+    /** 搜用户时每页的条数，小程序端按这个数判断还有没有下一页 */
+    private static final int AUTHOR_PAGE_SIZE = 20;
+
+    /** 在广场上有公开且审核正常的菜谱的用户。两个状态值是常量，拼进 SQL 没有注入风险 */
+    private static final String PUBLIC_AUTHOR_SQL =
+            "select user_id from t_recipe where public_flag = " + PUBLIC_YES + " and audit_status = " + AUDIT_NORMAL;
+
     private final UserMapper userMapper;
+
+    private final RecipeMapper recipeMapper;
 
     private final AppProperties appProperties;
 
@@ -127,6 +147,45 @@ public class UserService {
         // 2. 落库
         userMapper.updateById(user);
         return toVO(user);
+    }
+
+    public List<AuthorVO> searchAuthors(String keyword, Integer page) {
+        // 1. 没有关键字不查：不允许把全部用户翻出来
+        if (!StringUtils.hasText(keyword)) {
+            return Collections.emptyList();
+        }
+
+        // 2. 按昵称找用户。只找在广场上有公开菜谱的人，没公开过菜谱的用户不会被搜到。
+        //    页码和条数都是服务端算出的整数，拼进 limit 没有注入风险
+        int offset = (Math.max(page == null ? 1 : page, 1) - 1) * AUTHOR_PAGE_SIZE;
+        List<User> users = userMapper.selectList(Wrappers.<User>lambdaQuery()
+                .like(User::getNickname, keyword.trim())
+                .inSql(User::getId, PUBLIC_AUTHOR_SQL)
+                .orderByAsc(User::getId)
+                .last("limit " + AUTHOR_PAGE_SIZE + " offset " + offset));
+        if (users.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // 3. 批量统计每人公开的菜谱数
+        Map<Long, Long> countMap = recipeMapper.selectList(Wrappers.<Recipe>lambdaQuery()
+                        .select(Recipe::getUserId)
+                        .in(Recipe::getUserId, users.stream().map(User::getId).collect(Collectors.toList()))
+                        .eq(Recipe::getPublicFlag, PUBLIC_YES)
+                        .eq(Recipe::getAuditStatus, AUDIT_NORMAL))
+                .stream().collect(Collectors.groupingBy(Recipe::getUserId, Collectors.counting()));
+
+        // 4. 组装。只返回昵称、头像这些本来就公开展示的信息
+        List<AuthorVO> list = new ArrayList<>();
+        for (User user : users) {
+            AuthorVO vo = new AuthorVO();
+            vo.setId(user.getId());
+            vo.setNickname(user.getNickname());
+            vo.setAvatarUrl(user.getAvatarUrl());
+            vo.setRecipeCount(countMap.getOrDefault(user.getId(), 0L));
+            list.add(vo);
+        }
+        return list;
     }
 
     private UserVO toVO(User user) {

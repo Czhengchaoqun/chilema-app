@@ -36,6 +36,13 @@ button.avatar-btn {
   font-weight: 700;
   color: #fff;
 }
+/* 没在改昵称时代替输入框的那行文字 */
+.name-text {
+  line-height: 64rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .name-placeholder {
   color: rgba(255, 255, 255, .7);
   font-weight: 400;
@@ -77,7 +84,7 @@ button.avatar-btn {
   border-bottom: 2rpx solid var(--line);
   border-radius: 0;
 }
-/* "推荐给朋友""意见反馈"必须用 button 才能调起微信的转发和反馈，这里把按钮自带的宽度、边距清掉，让它和上面几行对齐 */
+/* "推荐给朋友"必须用 button 才能调起微信的转发，这里把按钮自带的宽度、边距清掉，让它和上面几行对齐 */
 button.menu-item {
   width: 100%;
   margin: 0;

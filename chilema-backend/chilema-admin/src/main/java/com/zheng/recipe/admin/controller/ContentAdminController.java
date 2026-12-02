@@ -3,6 +3,7 @@ package com.zheng.recipe.admin.controller;
 import com.zheng.recipe.admin.config.AdminPermission;
 import com.zheng.recipe.admin.config.RequirePermission;
 import com.zheng.recipe.admin.dto.AdminDashboardVO;
+import com.zheng.recipe.admin.dto.AdminFeedbackVO;
 import com.zheng.recipe.admin.dto.AdminImageVO;
 import com.zheng.recipe.admin.dto.AdminMealDetailVO;
 import com.zheng.recipe.admin.dto.AdminMealVO;
@@ -140,6 +141,20 @@ public class ContentAdminController {
     @RequirePermission(AdminPermission.WX_USER)
     public Result<Void> unban(@PathVariable Long id) {
         contentAdminService.unbanUser(id);
+        return Result.ok();
+    }
+
+    @GetMapping("/feedbacks")
+    @RequirePermission(AdminPermission.FEEDBACK)
+    public Result<PageVO<AdminFeedbackVO>> feedbacks(@RequestParam(required = false) Integer status,
+                                                     @RequestParam(defaultValue = "1") Integer page) {
+        return Result.ok(contentAdminService.listFeedbacks(status, page));
+    }
+
+    @PostMapping("/feedbacks/{id}/handle")
+    @RequirePermission(AdminPermission.FEEDBACK)
+    public Result<Void> handleFeedback(@PathVariable Long id) {
+        contentAdminService.handleFeedback(id);
         return Result.ok();
     }
 }

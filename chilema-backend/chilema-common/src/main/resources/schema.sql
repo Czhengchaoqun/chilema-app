@@ -129,6 +129,18 @@ CREATE TABLE IF NOT EXISTS t_favorite (
     CONSTRAINT uk_favorite UNIQUE (user_id, recipe_id)
 );
 
+CREATE TABLE IF NOT EXISTS t_feedback (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id     BIGINT       NOT NULL,
+    content     VARCHAR(500) NOT NULL,
+    contact     VARCHAR(50),
+    images      VARCHAR(2000),
+    status      TINYINT      NOT NULL DEFAULT 0,
+    create_time DATETIME     NOT NULL,
+    handle_time DATETIME,
+    KEY idx_feedback_user (user_id)
+);
+
 -- ---------------- 管理后台 ----------------
 -- 初始管理员 admin / 123456 和内置角色由管理后台服务首次启动时写入
 

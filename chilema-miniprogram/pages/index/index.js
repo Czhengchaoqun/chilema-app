@@ -23,6 +23,8 @@ Page({
     // 自己的菜谱里有没有标了用餐时段的，没有就不显示这一行筛选
     hasMealTypes: false,
     keyword: '',
+    // 是否正在搜索框里输入。只有这时页面上才有真正的输入框
+    searchFocus: false,
     // 管理模式：勾选多道菜后批量公开、取消公开、发起点菜或删除
     managing: false,
     selectedCount: 0,
@@ -39,6 +41,7 @@ Page({
   onHide() {
     if (this.data.managing) this.exitManage()
     if (this.data.showAdd) this.closeAdd()
+    if (this.data.searchFocus) this.blurSearch()
   },
 
   onPullDownRefresh() {
@@ -87,6 +90,16 @@ Page({
   onKeyword(e) {
     this.setData({ keyword: e.detail.value })
     this.applyFilter()
+  },
+
+  // 点搜索框：换成真正的输入框并弹出键盘
+  focusSearch() {
+    this.setData({ searchFocus: true })
+  },
+
+  // 收起键盘或离开页面：换回一行文字
+  blurSearch() {
+    this.setData({ searchFocus: false })
   },
 
   // 点搜索框里的 × ：清空关键字

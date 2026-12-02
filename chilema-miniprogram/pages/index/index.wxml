@@ -1,6 +1,8 @@
 <view class="top">
   <view class="search">
-    <input class="search-input" placeholder="搜菜名或食材" placeholder-class="tiny" value="{{keyword}}" bindinput="onKeyword" confirm-type="search" />
+    <!-- 没在输入时显示成一行文字，点了才换成真正的输入框。输入框一直留在页面上的话，切换 tab 回来时光标有时会自己跳进去 -->
+    <input wx:if="{{searchFocus}}" class="search-input" focus placeholder="搜菜名或食材" placeholder-class="tiny" value="{{keyword}}" bindinput="onKeyword" bindblur="blurSearch" confirm-type="search" />
+    <view wx:else class="search-input search-text {{keyword ? '' : 'tiny'}}" bindtap="focusSearch">{{keyword || '搜菜名或食材'}}</view>
     <view wx:if="{{keyword}}" class="search-clear" bindtap="clearKeyword">×</view>
   </view>
   <view wx:if="{{all.length}}" class="manage" bindtap="toggleManage">{{managing ? '完成' : '管理'}}</view>
