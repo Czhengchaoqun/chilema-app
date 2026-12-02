@@ -17,6 +17,7 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -103,20 +104,45 @@ public class FileService {
             throw new BizException("只支持 mp4 / mov 视频");
         }
 
-        // 2. 按日期分目录保存，文件名由服务端生成，不使用用户传入的名字，防止路径穿越
+        // 2. 保存并返回访问地址
+        try (InputStream in = file.getInputStream()) {
+            return saveVideo(in, ext);
+        } catch (IOException e) {
+            log.error("保存视频失败", e);
+            throw new BizException("视频上传失败，请重试");
+        }
+    }
+
+    /**
+     * 把一段视频的内容存到上传目录，返回访问地址。用户上传和"链接导入时转存视频"都走这里。
+     * 边读边写，不把整个视频放进内存；内容超过大小上限或读到一半出错时删掉没写完的文件再抛出异常
+     *
+     * @param ext 扩展名，调用方必须已确认是允许的视频格式
+     */
+    public String saveVideo(InputStream in, String ext) throws IOException {
+        // 1. 按日期分目录保存，文件名由服务端生成，不使用用户传入的名字，防止路径穿越
         String day = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
         String fileName = VIDEO_PREFIX + UUID.randomUUID().toString().replace("-", "") + "." + ext;
         Path target = Paths.get(appProperties.getUpload().getDir()).toAbsolutePath().normalize()
                 .resolve(day).resolve(fileName);
-        try (InputStream in = file.getInputStream()) {
-            Files.createDirectories(target.getParent());
-            Files.copy(in, target);
+        Files.createDirectories(target.getParent());
+        try (OutputStream out = Files.newOutputStream(target)) {
+            byte[] buffer = new byte[65536];
+            long total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > MAX_VIDEO_BYTES) {
+                    throw new IOException("视频超过大小上限");
+                }
+                out.write(buffer, 0, read);
+            }
         } catch (IOException e) {
-            log.error("保存视频失败, target={}", target, e);
-            throw new BizException("视频上传失败，请重试");
+            Files.deleteIfExists(target);
+            throw e;
         }
 
-        // 3. 拼出访问地址，对应 WebConfig 中的 /files/** 映射
+        // 2. 拼出访问地址，对应 WebConfig 中的 /files/** 映射
         String baseUrl = appProperties.getUpload().getBaseUrl();
         if (baseUrl.endsWith("/")) {
             baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
@@ -125,7 +151,7 @@ public class FileService {
     }
 
     /**
-     * 一个地址是不是通过视频上传接口传到本服务的视频
+     * 一个地址是不是存在本服务的视频（用户上传的，或链接导入时转存的）
      */
     public static boolean isUploadedVideo(String url) {
         if (url == null || !url.contains("/files/") || !url.contains("/" + VIDEO_PREFIX)) {

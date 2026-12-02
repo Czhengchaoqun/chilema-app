@@ -536,6 +536,8 @@ Page({
     const images = draft.images && draft.images.length ? draft.images : this.data.form.images
     this.setData({
       'form.images': images,
+      // 导入的是视频笔记时把视频一起带进来；没带视频就保留已经选好的
+      'form.videoUrl': draft.videoUrl || this.data.form.videoUrl,
       'form.name': draft.name || '',
       'form.category': category,
       'form.ingredients': (draft.ingredients || []).map((i) => ({ name: i.name || '', amount: i.amount || '' })),

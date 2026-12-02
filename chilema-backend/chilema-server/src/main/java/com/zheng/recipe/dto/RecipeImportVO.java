@@ -21,6 +21,9 @@ public class RecipeImportVO extends RecipeDraft {
     /** 每一步的步骤图地址，和 steps 一一对应，这一步没有图时是空串。从截图里取出了照片、或链接导入时把配图分到了步骤上才有 */
     private List<String> stepImages;
 
+    /** 已经转存到本服务的视频地址。笔记是视频笔记并且转存成功了才有 */
+    private String videoUrl;
+
     /** 来源平台，例如"小红书" */
     private String importSource;
 
