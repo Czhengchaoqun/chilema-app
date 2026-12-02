@@ -20,9 +20,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -71,6 +73,8 @@ public class RecipeImportService {
 
     private final FileService fileService;
 
+    private final XhsWatermarkRemover xhsWatermarkRemover;
+
     private final ObjectMapper objectMapper;
 
     public RecipeImportVO importFromLink(String text) {
@@ -101,17 +105,23 @@ public class RecipeImportService {
         }
 
         // 4. 转存图片。原图地址带有效期，过一阵就打不开，所以要存一份到自己的服务里；个别图片失败不影响导入。
-        //    转存的同时把图片内容留一份（modelImages），下一步交给看图模型读图上的字
+        //    转存的同时把图片内容留一份（modelImages），下一步交给看图模型读图上的字；
+        //    modelImageUrls 记下交给模型的每一张转存后的地址，模型说"第几张"时靠它找回是哪张
         List<String> images = new ArrayList<>();
         List<String> modelImages = new ArrayList<>();
+        List<String> modelImageUrls = new ArrayList<>();
         int[] modelBytes = {0};
         for (JsonNode image : note.path("imageList")) {
             if (images.size() >= MAX_IMAGES) {
                 break;
             }
+            int modelCount = modelImages.size();
             String saved = copyImage(image.path("url").asText(""), modelImages, modelBytes);
             if (saved != null) {
                 images.add(saved);
+                if (modelImages.size() > modelCount) {
+                    modelImageUrls.add(saved);
+                }
             }
         }
 
@@ -119,7 +129,34 @@ public class RecipeImportService {
         String sourceText = title + "\n" + desc;
         RecipeDraft draft = recipeRecognizeService.recognizeNote(sourceText, modelImages);
 
-        // 6. 备注里注明出处
+        // 6. 按模型的判断把配图分到各个步骤，其余的留作成品图。只整理了文字、没有照片编号时，全部留作成品图
+        // 6.1 每一步配的图。同一张图只配给最先用到它的那一步
+        List<String> steps = draft.getSteps() == null ? new ArrayList<>() : draft.getSteps();
+        List<String> stepImages = new ArrayList<>();
+        Set<String> usedBySteps = new HashSet<>();
+        for (int i = 0; i < steps.size(); i++) {
+            Integer number = draft.getStepPhotos() != null && i < draft.getStepPhotos().size() ? draft.getStepPhotos().get(i) : null;
+            String url = number == null || number < 1 || number > modelImageUrls.size() ? "" : modelImageUrls.get(number - 1);
+            stepImages.add(url.isEmpty() || !usedBySteps.add(url) ? "" : url);
+        }
+        // 6.2 成品图：模型选的成品图排第一张当封面（它同时是某一步的图也保留），后面是没有分给步骤的图
+        Integer coverNumber = draft.getCoverPhoto();
+        String cover = coverNumber == null || coverNumber < 1 || coverNumber > modelImageUrls.size() ? "" : modelImageUrls.get(coverNumber - 1);
+        List<String> coverImages = new ArrayList<>();
+        if (!cover.isEmpty()) {
+            coverImages.add(cover);
+        }
+        for (String image : images) {
+            if (!image.equals(cover) && !usedBySteps.contains(image)) {
+                coverImages.add(image);
+            }
+        }
+        // 6.3 图全被分给了步骤时，留原来的第一张当封面，不让菜谱没有封面
+        if (coverImages.isEmpty() && !images.isEmpty()) {
+            coverImages.add(images.get(0));
+        }
+
+        // 7. 备注里注明出处
         String source = "来自小红书" + (StringUtils.hasText(author) ? " @" + author : "") + " 的笔记";
         String remark = StringUtils.hasText(draft.getRemark()) ? draft.getRemark() + "\n" + source : source;
 
@@ -127,10 +164,11 @@ public class RecipeImportService {
         vo.setName(draft.getName());
         vo.setCategory(draft.getCategory());
         vo.setIngredients(draft.getIngredients());
-        vo.setSteps(draft.getSteps());
+        vo.setSteps(steps);
         vo.setRemark(remark.length() > 500 ? remark.substring(remark.length() - 500) : remark);
-        vo.setImages(images);
-        // 7. 带上来源平台和原文，保存菜谱时一起存下。表情符号是 4 字节字符，有的库表存不了，统一去掉
+        vo.setImages(coverImages);
+        vo.setStepImages(stepImages);
+        // 8. 带上来源平台和原文，保存菜谱时一起存下。表情符号是 4 字节字符，有的库表存不了，统一去掉
         vo.setImportSource(SOURCE_NAME);
         sourceText = sourceText.replaceAll("[\\x{10000}-\\x{10FFFF}]", "").trim();
         vo.setSourceText(sourceText.length() > MAX_SOURCE_TEXT ? sourceText.substring(0, MAX_SOURCE_TEXT) : sourceText);
@@ -230,6 +268,12 @@ public class RecipeImportService {
             byte[] data;
             try (InputStream in = connection.getInputStream()) {
                 data = readLimited(in, MAX_IMAGE_BYTES);
+            }
+            // 去掉图片正中间的平台标志。图上没有标志或处理不了时返回 null，继续用原图
+            byte[] cleaned = xhsWatermarkRemover.remove(data);
+            if (cleaned != null) {
+                data = cleaned;
+                ext = "jpg";
             }
             String saved = fileService.saveImage(new ByteArrayInputStream(data), ext, true);
             if (data.length <= MAX_MODEL_IMAGE_BYTES && modelBytes[0] + data.length <= MAX_MODEL_TOTAL_BYTES) {

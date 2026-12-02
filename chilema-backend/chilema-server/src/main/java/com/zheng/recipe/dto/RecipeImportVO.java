@@ -18,7 +18,7 @@ public class RecipeImportVO extends RecipeDraft {
     /** 已经转存到本服务的成品图地址，第一张作为封面 */
     private List<String> images;
 
-    /** 每一步的步骤图地址，和 steps 一一对应，这一步没有图时是空串。从截图里取出照片时才有 */
+    /** 每一步的步骤图地址，和 steps 一一对应，这一步没有图时是空串。从截图里取出了照片、或链接导入时把配图分到了步骤上才有 */
     private List<String> stepImages;
 
     /** 来源平台，例如"小红书" */

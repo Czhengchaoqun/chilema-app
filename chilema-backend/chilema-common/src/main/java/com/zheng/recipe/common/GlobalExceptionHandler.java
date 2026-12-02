@@ -32,7 +32,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public Result<Void> handleUploadSize(MaxUploadSizeExceededException e) {
-        return Result.fail(Result.CODE_BIZ_ERROR, "图片太大了，请压缩后再上传");
+        return Result.fail(Result.CODE_BIZ_ERROR, "文件太大了，请压缩后再上传");
     }
 
     @ExceptionHandler(Exception.class)

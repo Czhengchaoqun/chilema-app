@@ -116,6 +116,9 @@ public class RecipeService {
         } else {
             recipe = getOwnedRecipe(request.getId(), userId);
         }
+        // 记下保存前是否公开、原来的视频是哪个，第 4 步判断视频要不要重新审核时用
+        boolean wasPublic = recipe.getPublicFlag() != null && recipe.getPublicFlag() == PUBLIC_YES;
+        String oldVideoUrl = recipe.getVideoUrl() == null ? "" : recipe.getVideoUrl();
 
         // 2. 整理内容：快速录入只有菜名，分类缺省归到"其他"
         recipe.setName(request.getName().trim());
@@ -141,6 +144,14 @@ public class RecipeService {
         }
         if (request.getSourceText() != null) {
             recipe.setSourceText(request.getSourceText().replaceAll("[\\x{10000}-\\x{10FFFF}]", "").trim());
+        }
+        // 2.5 视频：不传表示不修改，传空串表示去掉。只接受通过视频上传接口传到本服务的视频，不能填别处的地址
+        if (request.getVideoUrl() != null) {
+            String videoUrl = request.getVideoUrl().trim();
+            if (!videoUrl.isEmpty() && !FileService.isUploadedVideo(videoUrl)) {
+                throw new BizException("视频地址不正确，请重新上传视频");
+            }
+            recipe.setVideoUrl(videoUrl);
         }
         // 2.3 食材和步骤：丢弃空行
         List<IngredientDTO> ingredients = request.getIngredients() == null ? new ArrayList<>()
@@ -198,8 +209,14 @@ public class RecipeService {
             }
             // 4.3 需要人工审核的进入待审核状态
             auditStatus = auditStatusWhenPublish(auditStatus, checkResult);
+            // 4.4 视频没有机器审核，只能人工看：带视频的菜谱刚公开、或公开着的时候换了视频，都要管理员通过后才进广场。
+            //     已经公开且视频没换的不用重新审核，否则作者每改一个字都要等一次
+            String videoUrl = recipe.getVideoUrl() == null ? "" : recipe.getVideoUrl();
+            if (!videoUrl.isEmpty() && (!wasPublic || !videoUrl.equals(oldVideoUrl))) {
+                auditStatus = AUDIT_PENDING;
+            }
         }
-        // 4.4 取消公开时保留原审核状态，这样被下架过的菜谱再次公开时仍需审核
+        // 4.5 取消公开时保留原审核状态，这样被下架过的菜谱再次公开时仍需审核
         recipe.setPublicFlag(wantPublic ? PUBLIC_YES : PUBLIC_NO);
         recipe.setAuditStatus(auditStatus);
 
@@ -269,6 +286,10 @@ public class RecipeService {
                     continue;
                 }
                 auditStatus = auditStatusWhenPublish(auditStatus, checkResult);
+                // 4.5 带视频的要管理员看过视频才进广场
+                if (StringUtils.hasText(recipe.getVideoUrl())) {
+                    auditStatus = AUDIT_PENDING;
+                }
                 recipeMapper.update(null, Wrappers.<Recipe>lambdaUpdate()
                         .eq(Recipe::getId, recipe.getId())
                         .set(Recipe::getPublicFlag, PUBLIC_YES)
@@ -564,6 +585,7 @@ public class RecipeService {
         copy.setName(source.getName());
         copy.setCoverUrl(source.getCoverUrl());
         copy.setImages(source.getImages());
+        copy.setVideoUrl(source.getVideoUrl());
         copy.setMealTypes(source.getMealTypes());
         copy.setCategory(source.getCategory());
         copy.setIngredients(source.getIngredients());
@@ -689,6 +711,7 @@ public class RecipeService {
             vo.setIngredients(ingredients);
             vo.setSteps(steps);
             vo.setRemark(recipe.getRemark());
+            vo.setVideoUrl(recipe.getVideoUrl());
             // 原文是给作者自己核对用的，别人看不到
             if (recipe.getUserId().equals(currentUserId)) {
                 vo.setSourceText(recipe.getSourceText());

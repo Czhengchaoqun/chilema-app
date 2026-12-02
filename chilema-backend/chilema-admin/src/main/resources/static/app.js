@@ -532,6 +532,8 @@
     var body = h('div', { class: 'recipe-detail' },
       h('h3', {}, '成品图（' + images.length + ' 张，第一张是封面）'),
       images.length ? h('div', { class: 'photos' }, images.map(photo)) : h('div', { class: 'muted' }, '没有上传成品图'),
+      // 视频没有机器审核，带视频的菜谱公开前要在这里看一遍。地址不是 http(s) 的不渲染，原因同 image()
+      isHttp(r.videoUrl) ? [h('h3', {}, '视频（需要人工看一遍）'), h('video', { class: 'video', src: r.videoUrl, controls: true, preload: 'metadata' })] : null,
       h('h3', {}, '基本信息'),
       h('dl', { class: 'kv' }, rows.map(function (row) { return [h('dt', {}, row[0]), h('dd', {}, row[1])]; })),
       broken ? h('div', { class: 'error' }, '食材、步骤或图片的数据损坏，无法解析') : null,
@@ -554,6 +556,7 @@
         return h('tr', {},
           h('td', {}, cover(r.coverUrl, r.name, 'thumb')),
           h('td', {}, h('strong', {}, r.name), ' ', h('span', { class: 'tag' }, r.category),
+            r.videoUrl ? h('span', { class: 'tag orange' }, '带视频') : null,
             r.pendingReports > 0 ? h('span', { class: 'tag red' }, r.pendingReports + ' 条举报') : null),
           h('td', {}, r.authorName, h('div', { class: 'muted small' }, 'ID ' + r.authorId)),
           h('td', {}, tag(AUDIT[r.auditStatus]), r.auditRemark ? h('div', { class: 'muted small' }, r.auditRemark) : null),

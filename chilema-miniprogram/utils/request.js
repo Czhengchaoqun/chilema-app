@@ -25,7 +25,7 @@ function debugInfo(detail) {
 // 请求发出去了、也收到了回应，但回应不是后端正常返回的内容。
 // 典型情况是后端服务没启动，前面的网关回了一个 502 错误页；这时 res.data 是一段网页而不是接口数据
 function checkResponse(res) {
-  if (res.statusCode === 413) throw new Error('图片太大了，请换一张小一点的')
+  if (res.statusCode === 413) throw new Error('文件太大了，请换一个小一点的')
   if (res.statusCode >= 500) throw new Error('服务器暂时不可用，请稍后再试' + debugInfo('HTTP ' + res.statusCode))
 }
 
@@ -129,21 +129,21 @@ function request(options, retried) {
   }))
 }
 
-// 上传本地图片，默认走通用图片上传接口，返回值为接口的 data
-function upload(filePath, url, retried) {
+// 上传本地图片，默认走通用图片上传接口，返回值为接口的 data。timeout 不传按图片的时长等，视频文件大，调用方自己传更长的
+function upload(filePath, url, retried, timeout) {
   const target = url || '/api/file/upload'
   return ensureLogin().then(() => new Promise((resolve, reject) => {
     wx.uploadFile({
       url: baseUrl + target,
       filePath,
       name: 'file',
-      timeout: TIMEOUT_SLOW,
+      timeout: timeout || TIMEOUT_SLOW,
       header: { Authorization: wx.getStorageSync('token') },
       success: (res) => {
         try {
           checkResponse(res)
           // uploadFile 返回的 data 是字符串，需要自己解析
-          resolve(handleBody(JSON.parse(res.data), () => upload(filePath, url, true), retried))
+          resolve(handleBody(JSON.parse(res.data), () => upload(filePath, url, true, timeout), retried))
         } catch (e) {
           reject(e instanceof SyntaxError ? new Error('上传失败，请重试') : e)
         }

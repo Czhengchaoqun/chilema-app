@@ -173,6 +173,7 @@ public class ContentAdminService {
             vo.setIngredients(recipe.getIngredients());
             vo.setSteps(recipe.getSteps());
             vo.setImages(recipe.getImages());
+            vo.setVideoUrl(recipe.getVideoUrl());
             vo.setMealTypes(recipe.getMealTypes());
             vo.setSourceAuthor(recipe.getSourceAuthor());
             vo.setFavoriteCount(recipe.getFavoriteCount());

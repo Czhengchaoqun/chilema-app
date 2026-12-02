@@ -53,6 +53,10 @@ public class RecipeSaveRequest {
     @Size(max = 5000, message = "原文最多 5000 个字")
     private String sourceText;
 
+    /** 做菜视频的地址，先用视频上传接口传好再填到这里。不传表示不修改，传空串表示去掉视频 */
+    @Size(max = 512, message = "视频地址过长")
+    private String videoUrl;
+
     /** 是否公开到广场，不传按不公开处理 */
     private Boolean publicFlag;
 }

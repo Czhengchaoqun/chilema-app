@@ -81,6 +81,9 @@ public class RecipeVO {
     /** 成品图、步骤图里是否还有从其他平台导入的图片。有的话不能公开到广场 */
     private boolean importedImage;
 
+    /** 做菜视频的地址，没有视频时为空。只在详情里返回 */
+    private String videoUrl;
+
     /** 是否是当前用户自己的菜谱，决定小程序是否展示编辑入口 */
     private boolean mine;
 

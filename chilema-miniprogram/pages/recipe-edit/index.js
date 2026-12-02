@@ -11,6 +11,10 @@ const MEAL_TYPES = ['早餐', '午餐', '晚餐']
 const MAX_IMAGES = 9
 // 一步最多配几张图，与后端的限制保持一致
 const MAX_STEP_IMAGES = 6
+// 视频：最长拍/选多少秒、文件最大多少、上传最多等多久。大小上限和后端、网关的限制一致
+const MAX_VIDEO_SECONDS = 60
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024
+const VIDEO_UPLOAD_TIMEOUT = 300000
 // 粘贴的内容里带有小红书的分享链接时，走"链接导入"；否则当作一段菜谱文字来识别
 const SHARE_LINK = /https?:\/\/[^\s]*(xhslink\.|xiaohongshu\.com)/
 // 截图识别一次最多选几张、每张转成文字后最长多少，与后端的限制保持一致
@@ -31,7 +35,7 @@ function toFormStep(step) {
 }
 
 function emptyForm() {
-  return { id: null, name: '', images: [], category: '', mealTypes: [], ingredients: [], steps: [], remark: '', publicFlag: false, importSource: '', sourceText: '' }
+  return { id: null, name: '', images: [], videoUrl: '', category: '', mealTypes: [], ingredients: [], steps: [], remark: '', publicFlag: false, importSource: '', sourceText: '' }
 }
 
 // 页面模板里没法判断"数组里有没有某一项"，所以把选中的用餐时段转成带选中状态的列表给页面用
@@ -46,6 +50,7 @@ Page({
     mealChips: mealChips([]),
     maxImages: MAX_IMAGES,
     maxStepImages: MAX_STEP_IMAGES,
+    maxVideoSeconds: MAX_VIDEO_SECONDS,
     // 正在拖动的图现在排在第几张，-1 表示没有在拖
     dragIndex: -1,
     // 正在拖的是哪一步的步骤图；-1 表示拖的是成品图
@@ -73,6 +78,7 @@ Page({
             id: r.id,
             name: r.name,
             images: r.images || [],
+            videoUrl: r.videoUrl || '',
             category: r.category,
             mealTypes: r.mealTypes || [],
             ingredients: r.ingredients,
@@ -155,6 +161,52 @@ Page({
     const selected = this.data.form.mealTypes
     const mealTypes = selected.indexOf(name) >= 0 ? selected.filter((m) => m !== name) : selected.concat(name)
     this.setData({ 'form.mealTypes': mealTypes, mealChips: mealChips(mealTypes) })
+  },
+
+  // ---------- 视频 ----------
+
+  // 从相册选或现拍一段视频，传好后填到表单里。一道菜只放一个视频
+  addVideo() {
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['video'],
+      maxDuration: MAX_VIDEO_SECONDS,
+      sizeType: ['compressed'],
+      success: (res) => {
+        const file = res.tempFiles[0]
+        // 1. 从相册选的视频不受上面时长的限制，这里自己再检查一遍
+        if (file.duration > MAX_VIDEO_SECONDS + 1) {
+          toast(`视频最长 ${MAX_VIDEO_SECONDS} 秒，这段有 ${Math.round(file.duration)} 秒`)
+          return
+        }
+        if (file.size > MAX_VIDEO_BYTES) {
+          toast('视频太大了，请换一段短一点的')
+          return
+        }
+        // 2. 上传。视频比图片大得多，等的时间给长一些
+        wx.showLoading({ title: '视频上传中', mask: true })
+        upload(file.tempFilePath, '/api/file/upload/video', false, VIDEO_UPLOAD_TIMEOUT)
+          .then((url) => {
+            wx.hideLoading()
+            this.setData({ 'form.videoUrl': url })
+          })
+          // 先关掉"上传中"再提示，否则提示会被一起关掉
+          .catch((e) => {
+            wx.hideLoading()
+            toast(e.message)
+          })
+      }
+    })
+  },
+
+  removeVideo() {
+    wx.showModal({
+      title: '去掉这段视频？',
+      confirmText: '去掉',
+      success: (res) => {
+        if (res.confirm) this.setData({ 'form.videoUrl': '' })
+      }
+    })
   },
 
   // ---------- 成品图 ----------

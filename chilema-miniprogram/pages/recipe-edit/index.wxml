@@ -27,6 +27,16 @@
     </view>
   </view>
 
+  <view class="label label-gap">视频<text class="tiny">　可以不传，最长 {{maxVideoSeconds}} 秒</text></view>
+  <view wx:if="{{form.videoUrl}}" class="video-box">
+    <video class="video" src="{{form.videoUrl}}" object-fit="contain" show-mute-btn />
+    <view class="video-del" bindtap="removeVideo">去掉视频</view>
+  </view>
+  <view wx:else class="video-add" bindtap="addVideo">
+    <view class="photo-plus">+</view>
+    <view class="tiny">添加视频</view>
+  </view>
+
   <view class="label label-gap">分类<text class="tiny">　不选则归到"其他"</text></view>
   <view class="chip-wrap">
     <view wx:for="{{categories}}" wx:key="*this" class="chip chip-line {{item === form.category ? 'active' : ''}}" data-name="{{item}}" bindtap="onCategory">{{item}}</view>
@@ -42,6 +52,7 @@
   <view class="public-text">
     <view>公开到广场</view>
     <view class="tiny">打开后所有人都能看到这道菜，也可以复制到自己的菜谱里</view>
+    <view wx:if="{{form.videoUrl}}" class="tiny import-tip">带视频的菜谱公开后要等审核通过，才会出现在广场</view>
     <view wx:if="{{form.importSource}}" class="tiny import-tip">从{{form.importSource}}导入的图片（包括步骤图）不能公开，换成自己拍的照片后才可以</view>
   </view>
   <switch checked="{{form.publicFlag}}" color="#F26B3A" bindchange="onPublic" />
