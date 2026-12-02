@@ -273,11 +273,95 @@
   min-width: 0;
 }
 
-/* 切长截图用的画布：移到屏幕外，不占位置 */
-.slicer {
+/* 导入、识别时的进度面板 */
+.progress-mask {
   position: fixed;
-  left: -9999px;
+  left: 0;
+  right: 0;
   top: 0;
-  width: 10px;
-  height: 10px;
+  bottom: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, .45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.progress {
+  width: 520rpx;
+  padding: 48rpx 40rpx 36rpx;
+  border-radius: 32rpx;
+  background: #fff;
+  text-align: center;
+}
+.progress-ring {
+  width: 88rpx;
+  height: 88rpx;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 8rpx solid var(--primary-light);
+  border-top-color: var(--primary);
+  animation: progress-spin 1s linear infinite;
+}
+.progress-now {
+  margin-top: 28rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+/* 文字后面的省略号一个一个冒出来 */
+.progress-dots::after {
+  content: '';
+  animation: progress-dots 1.5s steps(1) infinite;
+}
+.progress-list {
+  margin: 28rpx 0 24rpx;
+  padding: 20rpx 28rpx;
+  border-radius: 20rpx;
+  background: var(--bg);
+  text-align: left;
+}
+.progress-step {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 8rpx 0;
+  color: var(--text-3);
+  font-size: 26rpx;
+  transition: color .3s;
+}
+.progress-step.done {
+  color: var(--text-2);
+}
+.progress-step.doing {
+  color: var(--primary);
+  font-weight: 600;
+}
+.progress-mark {
+  flex-shrink: 0;
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  border: 3rpx solid #D9D2CA;
+  box-sizing: border-box;
+  color: #fff;
+  font-size: 20rpx;
+  line-height: 26rpx;
+  text-align: center;
+}
+.progress-step.done .progress-mark {
+  background: #2E8B57;
+  border-color: #2E8B57;
+}
+.progress-step.doing .progress-mark {
+  border-color: var(--primary-light);
+  border-top-color: var(--primary);
+  animation: progress-spin 1s linear infinite;
+}
+@keyframes progress-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes progress-dots {
+  0% { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
 }
